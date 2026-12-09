@@ -1,0 +1,385 @@
+================================================================================
+        MÔ TẢ HỆ THỐNG SMARTROOM - PHÒNG THÔNG MINH DÙNG ESP32
+================================================================================
+
+MỤC LỤC
+  1. Tổng quan
+  2. Linh kiện phần cứng và tác dụng
+  3. Chức năng của hệ thống
+  4. Cách thức làm việc: các khối trao đổi với nhau qua đâu
+  5. Các luồng hoạt động chính
+  6. Giao diện web
+  7. Bảo mật
+  8. Phần mềm và cấu trúc mã nguồn
+  9. Giới hạn hiện tại
+
+
+================================================================================
+1. TỔNG QUAN
+================================================================================
+
+Smartroom là hệ thống giám sát và điều khiển một căn phòng. Bộ điều khiển trung
+tâm là ESP32. Hệ thống:
+
+  - Đo nhiệt độ, độ ẩm và ánh sáng trong phòng.
+  - Tự bật/tắt quạt theo nhiệt độ và độ ẩm.
+  - Tự bật/tắt đèn theo khung giờ và độ sáng của phòng.
+  - Cho người dùng điều khiển tay trên điện thoại hoặc máy tính, cả khi ở nhà
+    (mạng nội bộ) lẫn khi ở xa (qua Internet).
+  - Lưu lịch sử số liệu, vẽ biểu đồ và xuất file CSV.
+
+Hệ thống gồm 4 phần:
+
+  (a) Khối thiết bị : ESP32, cảm biến, cơ cấu chấp hành, màn hình.
+  (b) Mạng nội bộ   : ESP32 tự làm máy chủ web trong mạng Wi-Fi của nhà.
+  (c) Đám mây       : Firebase (đăng nhập + cơ sở dữ liệu thời gian thực).
+  (d) Người dùng    : trình duyệt trên điện thoại hoặc máy tính.
+
+Việc tự động hóa (quạt, đèn, màn hình) chạy ngay trên ESP32 nên VẪN HOẠT ĐỘNG
+KHI MẤT MẠNG.
+
+
+================================================================================
+2. LINH KIỆN PHẦN CỨNG VÀ TÁC DỤNG
+================================================================================
+
+BẢNG TÓM TẮT CHÂN NỐI
+  --------------------------------------------------------------------------
+  Linh kiện                   Chân ESP32          Kiểu giao tiếp
+  --------------------------------------------------------------------------
+  DHT11                       GPIO4               Số, một dây (DATA)
+  Cảm biến ánh sáng (AO)      GPIO34              Tương tự (ADC 12 bit)
+  Đồng hồ thời gian DS3231    GPIO21, GPIO22      I2C (SDA, SCL)
+  Màn hình LCD 16x2 I2C       GPIO21, GPIO22      I2C (dùng chung đường dây)
+  Module MOSFET (quạt)        GPIO23              PWM 1 kHz, 8 bit
+  LED chính (đèn)             GPIO19              Số, bật/tắt
+  LED trạng thái              GPIO18              Số, nháy theo mã
+  Nút BOOT (có sẵn)           GPIO0               Số, ngõ vào
+  --------------------------------------------------------------------------
+
+2.1. ESP32 DevKit V1 - bộ điều khiển trung tâm
+  Tác dụng: đọc cảm biến, ra quyết định, điều khiển quạt và đèn, hiển thị, lưu
+  dữ liệu và giao tiếp mạng. Chip có hai nhân xử lý, Wi-Fi 2,4 GHz, bộ nhớ flash
+  để lưu chương trình và dữ liệu. Cổng USB (chip CH340) dùng để nạp chương trình
+  và xem nhật ký.
+
+2.2. Cảm biến DHT11 - đo nhiệt độ và độ ẩm
+  Tác dụng: cung cấp nhiệt độ (độ C) và độ ẩm không khí (%).
+  Cách làm việc: ESP32 đọc mỗi 2 giây qua một dây dữ liệu ở GPIO4.
+  Cấp nguồn 3,3 V. Sai số khoảng ±2 độ C và ±5 % độ ẩm.
+
+2.3. Cảm biến ánh sáng (module quang trở, ngõ ra analog AO)
+  Tác dụng: cho biết phòng đang tối hay sáng để quyết định bật đèn.
+  Cách làm việc: điện áp ở chân AO thay đổi theo ánh sáng; ESP32 đổi thành số từ
+  0 đến 4095 qua bộ ADC ở GPIO34. Với cảm biến đang dùng, càng tối thì số càng
+  nhỏ. Điện áp đưa vào GPIO34 không được vượt 3,3 V.
+
+2.4. Module đồng hồ thời gian thực DS3231
+  Tác dụng: giữ giờ khi mất mạng hoặc mất điện (cần lắp pin dự phòng phù hợp),
+  nhờ đó lịch hẹn giờ đèn vẫn đúng.
+  Cách làm việc: giao tiếp I2C, địa chỉ 0x68. Cấp nguồn 3,3 V.
+
+2.5. Màn hình LCD 16x2 có mạch chuyển I2C (PCF8574)
+  Tác dụng: hiển thị tại chỗ nhiệt độ, độ ẩm, giờ, mức quạt, trạng thái đèn,
+  địa chỉ IP và hướng dẫn cài Wi-Fi.
+  Cách làm việc: I2C, dùng chung hai dây với DS3231. Địa chỉ được tự dò khi khởi
+  động (trên mạch này là 0x21). Cấp nguồn 5 V.
+
+2.6. Module MOSFET (kiểu trigger/PWM)
+  Tác dụng: đóng cắt dòng điện cấp cho quạt. Chân ESP32 chỉ cấp được dòng nhỏ,
+  không nuôi trực tiếp được quạt.
+  Cách làm việc: nhận xung PWM 1 kHz từ GPIO23; độ rộng xung quyết định công
+  suất quạt (0 % là tắt, 100 % là chạy hết cỡ).
+
+2.7. Quạt DC 5 V
+  Tác dụng: làm mát, giảm ẩm. Là cơ cấu chấp hành thứ nhất.
+
+2.8. Diode mắc song song với quạt
+  Tác dụng: dập xung điện áp ngược do động cơ quạt sinh ra khi ngắt, bảo vệ
+  module MOSFET và mạch.
+
+2.9. Tụ điện trên đường nguồn 5 V
+  Tác dụng: ổn định điện áp, giảm sụt áp và nhiễu khi quạt khởi động.
+
+2.10. LED chính (màu đỏ) và điện trở 200 ôm
+  Tác dụng: đại diện cho đèn chiếu sáng của phòng, được điều khiển tự động hoặc
+  bằng tay. Điện trở hạn dòng để bảo vệ LED và chân ESP32. GPIO19.
+
+2.11. LED trạng thái (màu xanh dương) và điện trở 200 ôm
+  Tác dụng: báo tình trạng hệ thống bằng mã nháy, không cần màn hình hay máy
+  tính. GPIO18. Bảng mã nháy ở mục 3.8.
+
+2.12. Nút BOOT có sẵn trên board
+  Tác dụng: giữ 3 giây khi mạch đang chạy để mở chế độ cài đặt Wi-Fi.
+
+2.13. Nguồn 5 V, breadboard và dây nối
+  Tác dụng: cấp điện cho toàn mạch và liên kết linh kiện. Tất cả các khối dùng
+  chung dây đất (GND).
+
+
+================================================================================
+3. CHỨC NĂNG CỦA HỆ THỐNG
+================================================================================
+
+3.1. Đo nhiệt độ và độ ẩm
+  - Đọc DHT11 mỗi 2 giây.
+  - Đọc lỗi 3 lần liên tiếp thì báo lỗi cảm biến; quạt tự động tắt để an toàn.
+  - Cảm biến đọc lại được thì tự trở về bình thường.
+
+3.2. Đo ánh sáng và xác định phòng tối/sáng
+  - Đọc mỗi 0,5 giây, lấy trung bình 8 lần đo rồi làm mượt.
+  - Mức sáng <= 120: coi là TỐI. Mức sáng >= 200: coi là SÁNG. Ở giữa: giữ
+    nguyên trạng thái cũ.
+  - Phải tối hoặc sáng liên tục 3 giây mới đổi trạng thái (chống nhấp nháy).
+  - Hai ngưỡng chỉnh được trên web, có nút lấy mức hiện tại làm ngưỡng.
+
+3.3. Điều khiển quạt tự động
+  - Bật khi nhiệt độ >= 30 độ C HOẶC độ ẩm >= 80 %.
+  - Chỉ tắt khi nhiệt độ <= 28 độ C VÀ độ ẩm <= 75 %.
+  - Khoảng giữa hai ngưỡng gọi là vùng trễ, giúp quạt không bật tắt liên tục.
+  - Chế độ tự động chỉ có hai mức: chạy 100 % hoặc tắt. Chế độ tay qua cổng
+    Serial hoặc API đặt được từ 30 % đến 100 %.
+  - Khi mới khởi động, quạt được cấp 100 % trong 0,4 giây để thắng ma sát.
+  - Ngưỡng chỉnh được trên web.
+
+3.4. Điều khiển đèn tự động theo lịch và ánh sáng
+  - Đèn chỉ bật khi ĐANG TRONG KHUNG GIỜ và PHÒNG TỐI.
+  - Tối đa 6 khung giờ, mặc định một khung 18:00 - 22:00.
+  - Hỗ trợ khung qua nửa đêm, ví dụ 22:00 - 06:00.
+  - Chưa có giờ hợp lệ thì đèn không tự bật.
+
+3.5. Chế độ Tự động (Auto) và Thủ công (Manual)
+  - Quạt và đèn có chế độ riêng.
+  - Bấm Bật/Tắt sẽ chuyển sang Thủ công và giữ cho tới khi bấm Auto.
+  - Khởi động lại thiết bị thì cả hai trở về Auto.
+
+3.6. Quản lý thời gian
+  - Khi có mạng: lấy giờ chuẩn từ máy chủ NTP (múi giờ Việt Nam, UTC+7).
+  - Ghi giờ đó vào DS3231 nếu lệch.
+  - Khi không có mạng: lấy giờ từ DS3231.
+
+3.7. Hiển thị trên LCD
+  - Bình thường: dòng 1 là nhiệt độ, độ ẩm, giờ; dòng 2 là mức quạt và đèn.
+  - Vừa vào mạng: hiện "WiFi OK" và địa chỉ IP trong 10 giây.
+  - Đang phát Wi-Fi cài đặt: xen kẽ tên mạng "Smartroom-Setup" và địa chỉ
+    192.168.4.1 với màn hình số liệu, mỗi 4 giây.
+  - Cảm biến lỗi: hiện "DHT loi".
+
+3.8. LED trạng thái (chỉ hiện tình trạng có mức ưu tiên cao nhất)
+  --------------------------------------------------------------------------
+  Ưu tiên   Tình trạng                             Cách nháy
+  --------------------------------------------------------------------------
+  (nguồn)   Đang khởi động                         Sáng đứng 1 giây
+  1         Đang cập nhật chương trình qua Wi-Fi   Nháy đều 1 lần/giây
+  2         Lỗi cảm biến DHT11                     3 nháy, nghỉ 2 giây
+  3         Không có DS3231 hoặc chưa có giờ       4 nháy, nghỉ 2 giây
+  4         Nhiệt độ hoặc độ ẩm vượt ngưỡng        Sáng đứng
+  5         Đang kết nối Wi-Fi                     Nháy nhanh 5 lần/giây
+  6         Mất kết nối Firebase                   2 nháy, nghỉ 2 giây
+  7         Bình thường                            1 nháy ngắn mỗi 3 giây
+  --------------------------------------------------------------------------
+
+3.9. Điều khiển trong mạng nội bộ
+  - Mở http://smartroom.local/ hoặc http://<địa chỉ IP>/ khi cùng mạng Wi-Fi.
+  - Đăng nhập bằng mật khẩu web.
+  - Xem số liệu, điều khiển, chỉnh ngưỡng và lịch, xem biểu đồ, xuất CSV.
+  - Có chế độ thử: nhập nhiệt độ, độ ẩm giả để trình diễn quạt tự động.
+
+3.10. Cài đặt Wi-Fi bằng điện thoại (không cần nạp lại chương trình)
+  - ESP32 tự phát Wi-Fi "Smartroom-Setup" khi: khởi động mà không vào được mạng
+    đã nhớ; mất mạng quá 2 phút; bấm "Đổi Wi-Fi" trên web; giữ nút BOOT 3 giây.
+  - Điện thoại nối vào mạng đó, trang cài đặt tự bật hoặc mở 192.168.4.1.
+  - Chọn mạng, nhập mật khẩu, bấm "Kết nối". Sai mật khẩu thì mạng cũ vẫn giữ.
+  - "Lưu để dùng sau": nhớ trước một mạng đang không phát (ví dụ hotspot).
+  - Nhớ tối đa 3 mạng, xóa được từng mạng.
+  - Vào được mạng thì Wi-Fi cài đặt tự tắt sau 30 giây. Mở bằng tay mà không ai
+    nối vào thì tự tắt sau 5 phút.
+
+3.11. Lịch sử và biểu đồ
+  - Cứ 5 phút ghi một mẫu gồm nhiệt độ, độ ẩm, ánh sáng.
+  - Giữ 24 giờ gần nhất (288 mẫu) trong RAM để vẽ biểu đồ.
+  - Lưu vào bộ nhớ flash, mỗi ngày một file, giữ 30 ngày; mất điện không mất.
+  - Không ghi khi đang chạy chế độ thử, cảm biến lỗi hoặc chưa có giờ.
+  - Xuất CSV: trong mạng nhà lấy toàn bộ dữ liệu đang lưu; từ xa lấy 24 giờ.
+
+3.12. Điều khiển từ xa qua Internet (Firebase)
+  - Mở trang web trên GitHub Pages ở bất kỳ đâu có Internet.
+  - Đăng nhập bằng tài khoản người dùng; nhiều người dùng được cùng lúc.
+  - Xem trạng thái, điều khiển quạt và đèn, chỉnh ngưỡng và lịch, xem biểu đồ.
+  - Thời gian phản hồi đo được khoảng 1 giây.
+  - Không đổi được Wi-Fi và không dùng được chế độ thử từ xa.
+
+3.13. Lưu cấu hình
+  - Lưu trong flash (NVS): ngưỡng quạt, ngưỡng ánh sáng, lịch hẹn giờ, các mạng
+    Wi-Fi đã nhớ. Khởi động lại vẫn còn.
+
+3.14. Cập nhật chương trình qua Wi-Fi (OTA)
+  - Nạp chương trình mới qua mạng nội bộ, có mật khẩu, không cần cắm cáp.
+
+3.15. Lệnh kiểm tra qua cổng USB (Serial, tốc độ 115200)
+  - status, fan, led, set, sched, sim, wifi, hist, reboot, help.
+
+
+================================================================================
+4. CÁCH THỨC LÀM VIỆC: CÁC KHỐI TRAO ĐỔI VỚI NHAU QUA ĐÂU
+================================================================================
+
+  --------------------------------------------------------------------------------
+  Từ                 Đến                  Qua đâu              Nội dung
+  --------------------------------------------------------------------------------
+  DHT11              ESP32                Dây DATA, GPIO4      Nhiệt độ, độ ẩm
+  Cảm biến ánh sáng  ESP32                Điện áp analog       Mức sáng 0..4095
+  DS3231             ESP32 (hai chiều)    I2C                  Đọc/ghi giờ
+  ESP32              LCD                  I2C                  Chữ hiển thị
+  ESP32              MOSFET -> quạt       PWM, GPIO23          Công suất quạt
+  ESP32              LED chính            GPIO19               Bật/tắt
+  ESP32              LED trạng thái       GPIO18               Mã nháy
+  Nút BOOT           ESP32                GPIO0                Mở cài đặt Wi-Fi
+  ESP32              Router               Wi-Fi 2,4 GHz        Mọi dữ liệu mạng
+  Trình duyệt LAN    ESP32                HTTP (REST, JSON)    Xem và điều khiển
+  Điện thoại         ESP32                Wi-Fi riêng + HTTP   Cài đặt mạng
+  ESP32              Máy chủ NTP          Internet (UDP)       Lấy giờ chuẩn
+  ESP32              Firebase             HTTPS                Trạng thái, phản hồi
+  Firebase           ESP32                HTTPS (SSE)          Lệnh đẩy tức thời
+  Trang web từ xa    Firebase             HTTPS (REST, SSE)    Lệnh, trạng thái
+  GitHub Pages       Trình duyệt          HTTPS                Tải trang web
+  Máy tính           ESP32                USB (Serial)         Nạp code, nhật ký
+  Máy tính           ESP32                Wi-Fi (OTA)          Nạp code không dây
+  --------------------------------------------------------------------------------
+
+Giải thích một số thuật ngữ:
+  - I2C   : kiểu truyền dùng 2 dây, nhiều thiết bị dùng chung, phân biệt bằng
+            địa chỉ.
+  - PWM   : bật tắt rất nhanh, tỉ lệ thời gian bật quyết định công suất.
+  - ADC   : bộ đổi điện áp thành số.
+  - REST  : cách gửi yêu cầu qua HTTP, dữ liệu dạng JSON.
+  - SSE   : máy chủ giữ kết nối mở và đẩy dữ liệu xuống ngay khi có thay đổi.
+  - HTTPS : HTTP có mã hóa.
+
+Cách chương trình trên ESP32 chạy:
+  - Khi khởi động: tắt ngõ ra, đọc cấu hình đã lưu, khởi tạo cảm biến, lịch sử,
+    I2C (RTC, LCD), múi giờ, Wi-Fi và máy chủ web.
+  - Vòng lặp chính chạy liên tục, không dùng lệnh chờ dài: xử lý Wi-Fi và web,
+    đọc cảm biến, đọc ánh sáng, ghi lịch sử, cập nhật quạt/đèn, xử lý lệnh từ
+    xa, cập nhật LED và LCD.
+  - Việc liên lạc với Firebase chạy trong một tác vụ riêng, nên mạng chậm không
+    làm đứng việc điều khiển.
+
+
+================================================================================
+5. CÁC LUỒNG HOẠT ĐỘNG CHÍNH
+================================================================================
+
+5.1. Quạt tự động
+  DHT11 -> ESP32 đọc số liệu -> so với ngưỡng (có vùng trễ) -> xuất PWM ->
+  MOSFET -> quạt chạy hoặc tắt -> cập nhật LCD, LED trạng thái và web.
+
+5.2. Đèn tự động
+  DS3231/NTP cho giờ hiện tại + cảm biến ánh sáng cho biết tối/sáng -> nếu đang
+  trong khung giờ VÀ phòng tối -> bật LED chính, ngược lại tắt.
+
+5.3. Điều khiển trong mạng nhà
+  Người dùng bấm nút -> trình duyệt gửi yêu cầu HTTP kèm mật khẩu -> ESP32 kiểm
+  tra -> thực hiện -> trả kết quả -> trang tự làm mới trạng thái mỗi 5 giây.
+
+5.4. Điều khiển từ xa
+  (1) ESP32 đăng nhập Firebase bằng tài khoản riêng và gửi trạng thái lên mỗi
+      10 giây, cũng như ngay sau khi thực hiện lệnh.
+  (2) Trang web đăng nhập bằng tài khoản người dùng, nhận trạng thái tức thời.
+  (3) Người dùng bấm nút: trang web ghi lệnh vào nhánh "cmd".
+  (4) Firebase đẩy lệnh xuống ESP32 ngay.
+  (5) ESP32 thực hiện, xóa lệnh, ghi kết quả vào nhánh "reply".
+  (6) Trang web đọc kết quả và cập nhật giao diện.
+
+  Cấu trúc dữ liệu trên Firebase Realtime Database:
+    devices/esp32_01/state        trạng thái thiết bị, "at" là giờ máy chủ
+    devices/esp32_01/cmd/<mã>     lệnh gửi tới thiết bị
+    devices/esp32_01/reply/<mã>   kết quả thực hiện lệnh
+
+  An toàn khi mạng chập chờn:
+    - Lệnh cũ hơn 30 giây bị bỏ qua, không chạy muộn.
+    - Quá 35 giây không có trạng thái mới, trang web báo thiết bị ngoại tuyến.
+    - Quá 10 giây không có phản hồi, trang web báo lỗi và gỡ lệnh.
+    - Mất kết nối thì ESP32 tự kết nối lại.
+
+5.5. Đổi mạng Wi-Fi
+  Không vào được mạng -> ESP32 phát "Smartroom-Setup" -> điện thoại nối vào ->
+  chọn mạng, nhập mật khẩu -> ESP32 thử kết nối -> đúng thì lưu, hiện IP trên
+  LCD rồi tắt Wi-Fi cài đặt.
+
+5.6. Ghi và xem lịch sử
+  Mỗi 5 phút -> ghi vào RAM và flash -> web lấy 24 giờ để vẽ biểu đồ -> người
+  dùng bấm "Xuất CSV" để tải file mở bằng Excel.
+
+
+================================================================================
+6. GIAO DIỆN WEB
+================================================================================
+
+  - Các thẻ số liệu: nhiệt độ, độ ẩm, ánh sáng, mức quạt, kèm xu hướng so với
+    5 phút trước.
+  - Điều khiển quạt: Auto / Bật / Tắt.
+  - Điều khiển đèn: Auto / Bật / Tắt, kèm lý do đèn đang bật hay tắt.
+  - Biểu đồ: 10 phút gần nhất hoặc 24 giờ; nút "Xuất CSV".
+  - Thông tin thiết bị: mạng Wi-Fi, cường độ sóng, địa chỉ IP, phiên bản, thời
+    gian chạy, giờ, tình trạng DHT11 và RTC, trạng thái LED.
+  - Cài đặt: lịch hẹn giờ đèn, ngưỡng quạt, ngưỡng ánh sáng.
+  - Chỉ trong mạng nhà: đổi Wi-Fi, chế độ thử.
+  - Dùng được trên điện thoại và máy tính.
+
+
+================================================================================
+7. BẢO MẬT
+================================================================================
+
+  - Web trong mạng nhà yêu cầu mật khẩu; sai 5 lần bị khóa 60 giây.
+  - Wi-Fi cài đặt có mật khẩu riêng; chức năng đổi mạng chỉ nhận từ thiết bị
+    đang nối vào Wi-Fi đó.
+  - Cập nhật chương trình qua Wi-Fi (OTA) có mật khẩu.
+  - Điều khiển từ xa: đăng nhập bằng Firebase Authentication, kết nối HTTPS có
+    kiểm tra chứng chỉ.
+  - Phân quyền trên cơ sở dữ liệu:
+        Người dùng web : xem trạng thái, gửi lệnh, nhận phản hồi.
+        ESP32          : ghi trạng thái, nhận lệnh, trả phản hồi.
+        Người lạ       : không đọc, không ghi được.
+  - Trang web không lưu mật khẩu trong trình duyệt, chỉ lưu mã duy trì phiên.
+  - Mật khẩu của thiết bị đặt trong file secrets.h, không đưa lên GitHub.
+
+
+================================================================================
+8. PHẦN MỀM VÀ CẤU TRÚC MÃ NGUỒN
+================================================================================
+
+  Ngôn ngữ C++ (nền Arduino), biên dịch và nạp bằng PlatformIO.
+
+  Thư viện chính: DHT sensor library, Adafruit Unified Sensor, RTClib,
+  LiquidCrystal_I2C, ArduinoJson; cùng các thư viện có sẵn của ESP32 (WiFi,
+  WebServer, DNSServer, ArduinoOTA, Preferences, LittleFS, HTTPClient,
+  WiFiClientSecure).
+
+  include/config.h        chân nối và hằng số cấu hình
+  include/logic.h         thuật toán quạt, lịch hẹn giờ, mã LED
+  include/web_page.h      giao diện web chính
+  include/wifi_page.h     trang cài đặt Wi-Fi
+  src/main.cpp            chương trình chính
+  src/net.cpp             quản lý Wi-Fi và Wi-Fi cài đặt
+  src/history.cpp         lưu lịch sử vào flash
+  src/remote.cpp          kết nối Firebase
+  docs/index.html         trang điều khiển từ xa (sinh tự động)
+  tools/build_remote.py   công cụ sinh trang điều khiển từ xa
+  database.rules.json     luật phân quyền cơ sở dữ liệu
+
+
+================================================================================
+9. GIỚI HẠN HIỆN TẠI
+================================================================================
+
+  - DHT11 có sai số tương đối lớn (±2 độ C, ±5 % độ ẩm).
+  - Chỉ kết nối được Wi-Fi 2,4 GHz; không dùng được mạng phải đăng nhập qua trang
+    web.
+  - Web trong mạng nội bộ dùng HTTP không mã hóa.
+  - Mật khẩu lưu trong chip không được mã hóa.
+  - Điều khiển từ xa cần Internet và phụ thuộc hạn mức miễn phí của Firebase.
+  - Chương trình đã dùng khoảng 92 % phân vùng bộ nhớ dành cho ứng dụng.
+  - Chưa có: cảnh báo đẩy về điện thoại, cảm biến phát hiện người, còi.
+================================================================================
