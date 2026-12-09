@@ -1,0 +1,10 @@
+# Bảng phân vùng flash 4 MB cho smartroom (thay default.csv của framework)
+# Vùng ứng dụng lớn hơn (~1,69 MB mỗi vùng, vẫn có 2 vùng để nạp OTA);
+# LittleFS (lịch sử) còn 512 KB: 30 ngày x 288 mẫu x ~12 byte ~ 100 KB + phụ phí khối 4 KB.
+# Name,    Type, SubType, Offset,   Size,     Flags
+nvs,       data, nvs,     0x9000,   0x5000,
+otadata,   data, ota,     0xe000,   0x2000,
+app0,      app,  ota_0,   0x10000,  0x1B0000,
+app1,      app,  ota_1,   0x1C0000, 0x1B0000,
+spiffs,    data, spiffs,  0x370000, 0x80000,
+coredump,  data, coredump,0x3F0000, 0x10000,

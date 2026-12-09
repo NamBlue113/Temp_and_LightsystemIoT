@@ -4,7 +4,7 @@
 Mở Claude Code tại thư mục này (có `platformio.ini`), nếu không sẽ mất memory.
 
 ## Hệ thống
-ESP32 DevKit V1 (CH340, COM8): DHT11, DS3231, LCD I2C, cảm biến ánh sáng, quạt PWM qua MOSFET, đèn LED có lịch.
+ESP32 DevKit V1 (CH340, COM8 hoặc COM9 (xem Device Manager, đã đổi sang COM9 ngày 2026-12-10)): DHT11, DS3231, LCD I2C, cảm biến ánh sáng, quạt PWM qua MOSFET, đèn LED có lịch.
 Có REST API + web UI có mật khẩu (LAN), cài Wi-Fi qua điện thoại (AP + captive portal), lịch sử lưu LittleFS + CSV,
 điều khiển từ xa qua Firebase Realtime Database (REST + SSE, không dùng thư viện Firebase).
 Tài liệu nằm trong `tai-lieu/`: `mo-ta-he-thong.txt` (mô tả đầy đủ), `so-do-khoi.drawio` (sơ đồ khối mới),
@@ -26,7 +26,7 @@ Giữ gốc project gọn: `src/`, `include/` (chỉ header), `tools/`, `docs/` 
 - `database.rules.json` — rules theo UID; sửa xong phải publish thủ công trên Firebase Console (chưa có Firebase CLI)
 
 ## Build / nạp
-- `pio run` build; `pio run -t upload` nạp qua COM8; env `esp32dev_ota` nạp qua `smartroom.local`
+- `pio run` build; `pio run -t upload` nạp qua COM8 hoặc COM9 (xem Device Manager, đã đổi sang COM9 ngày 2026-12-10); env `esp32dev_ota` nạp qua `smartroom.local`
 - Test hook chỉ bật khi `-DSMARTROOM_TEST` (lệnh serial `cloud <json>`, `cloud expire`, `hist fake N`, `blackout`)
 - Flash ~91.7 %, RAM ~19.6 % (bản production) — gần đầy, cẩn thận khi thêm code.
 - Script test cũ nằm ở scratchpad phiên trước, có thể đã mất.
