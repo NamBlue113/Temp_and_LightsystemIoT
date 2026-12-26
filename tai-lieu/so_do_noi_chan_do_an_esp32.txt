@@ -28,9 +28,9 @@ Tụ hóa 470 uF / 16V (đặt gần module MOSFET và quạt)
 ---------------------------------------------------------------------
 Chân ESP32   Nối với                                  Chức năng
 ----------   -----------------------------------      ---------------------------
-5V (VIN)     Rail +                                   Cấp nguồn cho ESP32
+5V (VIN)     Rail + (cùng VCC của LCD)                Cấp nguồn cho ESP32
 GND          Rail -                                   Mass chung
-3V3          VCC/VIN của SHT31, DS3231, LCD,         Cấp 3.3V cho các module
+3V3          VCC/VIN của SHT31, DS3231,              Cấp 3.3V cho các module
              VCC của cảm biến ánh sáng
 GPIO4        DO của cảm biến ánh sáng                 Đọc tín hiệu ánh sáng (số)
 GPIO18       Điện trở 200 ohm -> chân + LED xanh      LED báo trạng thái
@@ -59,7 +59,7 @@ GPIO23       TRIG/PWM của module MOSFET               Điều khiển tốc đ
 3.3 Màn hình LCD I2C (LCD1602 + PCF8574, địa chỉ đang dùng 0x21)
   Thứ tự chân in trên module: GND, VCC, SDA, SCL
   GND  ->  Rail -
-  VCC  ->  3V3
+  VCC  ->  Rail + (5V)
   SDA  ->  GPIO21
   SCL  ->  GPIO22
   (Nối theo chữ in trên module, không nối theo màu dây.)

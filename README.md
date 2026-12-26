@@ -6,7 +6,7 @@ Firmware C++ (Arduino framework, PlatformIO) cho ESP32: đo nhiệt độ/độ 
 
 | Chức năng | GPIO |
 |---|---|
-| I2C SDA / SCL (SHT31, DS3231, LCD) | 21 / 22 |
+| I2C SDA / SCL (SHT31, DS3231, LCD; riêng LCD cấp 5 V) | 21 / 22 |
 | Cảm biến ánh sáng (DO) | 4 |
 | LED trạng thái (xanh) | 18 |
 | LED chính | 19 |

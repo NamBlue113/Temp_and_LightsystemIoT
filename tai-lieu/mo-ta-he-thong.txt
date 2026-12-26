@@ -82,7 +82,7 @@ BẢNG TÓM TẮT CHÂN NỐI
   Tác dụng: hiển thị tại chỗ nhiệt độ, độ ẩm, giờ, mức quạt, trạng thái đèn,
   trời sáng/tối, địa chỉ IP và hướng dẫn cài Wi-Fi.
   Cách làm việc: I2C, địa chỉ 0x21, dùng chung hai dây với SHT31 và DS3231.
-  Cấp nguồn 3,3 V.
+  Cấp nguồn 5 V.
 
 2.6. Module MOSFET PWM (XY-MOS, 2 MOSFET D4184)
   Tác dụng: đóng cắt dòng điện cấp cho quạt. Chân ESP32 chỉ cấp được dòng nhỏ,

@@ -4,7 +4,7 @@
 Mở Claude Code tại thư mục này (có `platformio.ini`), nếu không sẽ mất memory.
 
 ## Hệ thống
-ESP32 DevKit V1 30 chân (CH340, cổng COM thay đổi (xem Device Manager; ngày 2026-12-26 là COM7)): SHT31, DS3231, LCD1602 + PCF8574 (I2C, 0x21; schematic/PCB và báo cáo còn ghi OLED), cảm biến ánh sáng ngõ DO (GPIO4), quạt PWM qua MOSFET, đèn LED có lịch.
+ESP32 DevKit V1 30 chân (CH340, cổng COM thay đổi (xem Device Manager; ngày 2026-12-26 là COM7)): SHT31, DS3231, LCD1602 + PCF8574 (I2C, 0x21; cấp 5 V), cảm biến ánh sáng ngõ DO (GPIO4), quạt PWM qua MOSFET, đèn LED có lịch.
 Có REST API + web UI có mật khẩu (LAN), cài Wi-Fi qua điện thoại (AP + captive portal), lịch sử lưu LittleFS + CSV,
 điều khiển từ xa qua Firebase Realtime Database (REST + SSE, không dùng thư viện Firebase).
 Tài liệu nằm trong `tai-lieu/`: `mo-ta-he-thong.txt` (mô tả đầy đủ), `so-do-khoi.drawio` (sơ đồ khối mới),

@@ -1,6 +1,6 @@
-(footprint "Header_OLED_I2C" (version 20241229) (generator "gen") (layer "F.Cu") (attr through_hole)
+(footprint "Header_LCD_I2C" (version 20241229) (generator "gen") (layer "F.Cu") (attr through_hole)
 (property "Reference" "REF**" (at 0 -4 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
-(property "Value" "Header_OLED_I2C" (at 0 4 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+(property "Value" "Header_LCD_I2C" (at 0 4 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
 (fp_rect (start -1.5 -1.5) (end 1.5 9.12) (stroke (width 0.15) (type default)) (fill no) (layer "F.SilkS"))
 (pad "1" thru_hole rect (at 0 0.0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask"))
 (fp_text user "GND" (at -2.2 0.0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15)) (justify right)))
