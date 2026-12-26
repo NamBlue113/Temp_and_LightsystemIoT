@@ -4,7 +4,7 @@
 // Font JetBrains Mono / Inter tải từ Google Fonts khi có Internet; không có thì dùng font hệ thống.
 #include <Arduino.h>
 
-const char MANIFEST_JSON[] PROGMEM = R"rawliteral({"name":"Smartroom","short_name":"Smartroom","start_url":"/","display":"standalone","background_color":"#0A0E14","theme_color":"#0A0E14","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%2300E5A0'/%3E%3Cpath d='M12 32 32 14l20 18v18H38V38H26v12H12z' fill='%230A0E14'/%3E%3C/svg%3E","sizes":"any","type":"image/svg+xml"}]})rawliteral";
+const char MANIFEST_JSON[] PROGMEM = R"rawliteral({"name":"ESP32 Monitor","short_name":"ESP32 Monitor","start_url":"/","display":"standalone","background_color":"#0A0E14","theme_color":"#0A0E14","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%2300E5A0'/%3E%3Cpath d='M12 32 32 14l20 18v18H38V38H26v12H12z' fill='%230A0E14'/%3E%3C/svg%3E","sizes":"any","type":"image/svg+xml"}]})rawliteral";
 
 const char INDEX_HTML[] PROGMEM = R"rawliteral(<!doctype html>
 <html lang="vi"><head><meta charset="utf-8">
@@ -15,7 +15,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!doctype html>
 <link rel="manifest" href="/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<title>Smartroom</title>
+<title>ESP32 Monitor</title>
 <style>
 :root{--bg:#0A0E14;--line:#1F2937;--tx:#E5E9F0;--mut:#8A94A6;--ac:#00E5A0;--bad:#FF4757;--warn:#FFA502;--r:8px;
 --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace;--sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -98,7 +98,7 @@ details>.in{padding:0 20px 16px}
 
 <div id="login" class="ov" hidden>
   <div class="box">
-    <h1>Smartroom</h1>
+    <h1>ESP32 Monitor</h1>
     <div class="msg" style="margin:0 0 12px">Nhập mật khẩu để xem và điều khiển</div>
     <input type="password" id="pw" autocomplete="current-password" placeholder="Mật khẩu" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="pri" onclick="doLogin()">Đăng nhập</button>
@@ -107,7 +107,7 @@ details>.in{padding:0 20px 16px}
 </div>
 
 <header>
-  <h1>Smartroom<span>Giám sát phòng</span></h1>
+  <h1>ESP32 Monitor<span>Giám sát môi trường</span></h1>
   <div class="conn"><span>Cập nhật lần cuối: <span class="mono" id="last">--:--:--</span></span><span class="dot" id="dot"></span><span id="connTx">Chờ dữ liệu</span></div>
 </header>
 
@@ -128,9 +128,8 @@ details>.in{padding:0 20px 16px}
     </div>
     <div class="kpi" id="kL">
       <div class="kh"><svg class="ic"><use href="#i-su"/></svg>Ánh sáng</div>
-      <div class="kv"><span class="num big mid" id="lv">--</span><span class="u">/ 4095</span></div>
-      <div class="kt" id="lTr"></div>
-      <div class="kf" id="lF">Tối khi ≤ -- · Sáng khi ≥ --</div>
+      <div class="kv"><span class="num big mid" id="lv">--</span></div>
+      <div class="kf" id="lF">Ngưỡng chỉnh bằng biến trở trên cảm biến</div>
     </div>
     <div class="kpi" id="kF">
       <div class="kh"><svg class="ic"><use href="#i-fa"/></svg>Quạt<span class="tag" id="fanTag" style="margin-left:auto"></span></div>
@@ -177,7 +176,7 @@ details>.in{padding:0 20px 16px}
       <div class="row"><span class="k">Firmware</span><span class="v" id="fw">--</span></div>
       <div class="row"><span class="k">Thời gian chạy</span><span class="v" id="up">--</span></div>
       <div class="row"><span class="k">Giờ thiết bị</span><span class="v" id="dtime">--</span></div>
-      <div class="row"><span class="k">Cảm biến DHT11</span><span class="v" id="dht">--</span></div>
+      <div class="row"><span class="k">Cảm biến SHT31</span><span class="v" id="sen">--</span></div>
       <div class="row"><span class="k">Đồng hồ RTC</span><span class="v" id="rtc">--</span></div>
       <div class="row"><span class="k">LED báo hiệu</span><span class="v" id="sled">--</span></div>
     </div>
@@ -205,21 +204,6 @@ details>.in{padding:0 20px 16px}
     </div>
   </details>
   <details>
-    <summary>Ngưỡng ánh sáng</summary>
-    <div class="in">
-      <div class="g2">
-        <div><div class="lab">Tối khi ≤</div><input type="number" id="lD" step="10"></div>
-        <div><div class="lab">Sáng khi ≥</div><input type="number" id="lB" step="10"></div>
-      </div>
-      <div class="g2" style="margin-top:10px">
-        <button class="sm" onclick="$('lD').value=cur.light.level">Mức hiện tại → TỐI</button>
-        <button class="sm" onclick="$('lB').value=cur.light.level">Mức hiện tại → SÁNG</button>
-      </div>
-      <button class="pri" onclick="saveLight()">Lưu ngưỡng ánh sáng</button>
-      <div class="msg" id="lightMsg">Che cảm biến rồi bấm "→ TỐI"; để phòng sáng rồi bấm "→ SÁNG".</div>
-    </div>
-  </details>
-  <details>
     <summary>Chế độ thử (giả lập cảm biến)</summary>
     <div class="in">
       <div class="g2">
@@ -237,9 +221,9 @@ details>.in{padding:0 20px 16px}
 <script>
 const $=i=>document.getElementById(i);
 let PW='';try{PW=localStorage.getItem('pw')||''}catch(e){}
-let cur=null,hist=null,range='live',cfgDone=false,lightDone=false,timer=null,lastOk=0;
+let cur=null,hist=null,range='live',cfgDone=false,timer=null,lastOk=0;
 const BUF=[];   /* {ts,t,h,l} mỗi ~5 giây, giữ 16 phút */
-const PAT={normal:'Bình thường',ota:'Đang cập nhật OTA',dht_error:'Lỗi DHT11',rtc_fault:'Lỗi RTC / chưa có giờ',over_threshold:'Vượt ngưỡng',wifi_connecting:'Đang nối Wi-Fi',backend_lost:'Mất kết nối Firebase'};
+const PAT={normal:'Bình thường',ota:'Đang cập nhật OTA',sensor_error:'Lỗi SHT31',rtc_fault:'Lỗi RTC / chưa có giờ',over_threshold:'Vượt ngưỡng',wifi_connecting:'Đang nối Wi-Fi',backend_lost:'Mất kết nối Firebase'};
 
 /*TRANSPORT-BEGIN*/
 async function api(p,b){
@@ -253,7 +237,7 @@ async function api(p,b){
   return r.json();
 }
 function showLogin(m){$('login').hidden=false;$('loginMsg').textContent=m||'';}
-function doLogin(){PW=$('pw').value;try{localStorage.setItem('pw',PW)}catch(e){}$('login').hidden=true;cfgDone=false;lightDone=false;start();}
+function doLogin(){PW=$('pw').value;try{localStorage.setItem('pw',PW)}catch(e){}$('login').hidden=true;cfgDone=false;start();}
 function logout(){PW='';try{localStorage.removeItem('pw')}catch(e){}location.reload();}
 /*TRANSPORT-END*/
 function mark(ids,on){ids.forEach(i=>$(i).classList.toggle('on',i===on));}
@@ -266,7 +250,7 @@ function fmtUp(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.
 function prior(key){
   const now=Date.now();
   for(let i=BUF.length-1;i>=0;i--)if(now-BUF[i].ts>=300000&&BUF[i][key]!=null)return BUF[i][key];
-  if(hist&&hist.n>=2){const a=key==='t'?hist.t:key==='h'?hist.h:hist.l;return a[a.length-2];}
+  if(hist&&hist.n>=2){const a=key==='t'?hist.t:hist.h;return a[a.length-2];}
   return null;
 }
 function trendHtml(key,val,th,dec){
@@ -286,13 +270,12 @@ async function refresh(){
     const tv=(se.temperature==null)?null:se.temperature,hv=(se.humidity==null)?null:se.humidity;
     setNum($('t'),tv==null?'--':tv.toFixed(1));
     setNum($('h'),hv==null?'--':hv.toFixed(0));
-    setNum($('lv'),String(li.level));
+    setNum($('lv'),li.dark?'Tối':'Sáng');
     setNum($('fp'),String(f.percent));
     $('kT').classList.toggle('bad',!!f.temp_hot);$('kH').classList.toggle('bad',!!f.hum_high);
     $('kT').classList.toggle('warn',!!se.error);$('kH').classList.toggle('warn',!!se.error);
-    $('tF').textContent=se.error?'Lỗi cảm biến DHT11 – quạt tự động tạm dừng':(f.temp_hot?'VƯỢT NGƯỠNG – ':'')+'Bật quạt khi ≥ '+c.temp_on+' °C, tắt khi ≤ '+c.temp_off+' °C';
-    $('hF').textContent=se.error?'Lỗi cảm biến DHT11 – quạt tự động tạm dừng':(f.hum_high?'VƯỢT NGƯỠNG – ':'')+'Bật quạt khi ≥ '+c.hum_on+' %, tắt khi ≤ '+c.hum_off+' %';
-    $('lF').textContent='Phòng '+(li.dark?'TỐI':'SÁNG')+' · tối khi ≤ '+li.dark_level+' · sáng khi ≥ '+li.bright_level;
+    $('tF').textContent=se.error?'Lỗi cảm biến SHT31 – quạt tự động tạm dừng':(f.temp_hot?'VƯỢT NGƯỠNG – ':'')+'Bật quạt khi ≥ '+c.temp_on+' °C, tắt khi ≤ '+c.temp_off+' °C';
+    $('hF').textContent=se.error?'Lỗi cảm biến SHT31 – quạt tự động tạm dừng':(f.hum_high?'VƯỢT NGƯỠNG – ':'')+'Bật quạt khi ≥ '+c.hum_on+' %, tắt khi ≤ '+c.hum_off+' %';
     $('fanTag').textContent=f.mode==='auto'?'AUTO':'THỦ CÔNG';$('fanTag').className='tag '+(f.percent>0?'ok':'');
     $('fF').textContent=f.mode==='auto'?'Auto: chạy 100 % khi vượt ngưỡng, tắt khi xuống ngưỡng tắt':'Thủ công: không tự tắt cho tới khi bấm Auto';
     mark(['fAuto','fOn','fOff'],f.mode==='auto'?'fAuto':(f.percent===0?'fOff':'fOn'));
@@ -308,15 +291,14 @@ async function refresh(){
     let bars='';for(let i=0;i<4;i++){const h=5+i*4;bars+='<rect x="'+(3+i*5)+'" y="'+(20-h)+'" width="3" height="'+h+'" rx="1" fill="currentColor" opacity="'+(i<nb?1:.25)+'" stroke="none"/>';}
     $('bars').innerHTML=bars;
     $('ip').textContent=w.ip||'--';$('fw').textContent='v'+s.fw;$('up').textContent=fmtUp(s.uptime_s);$('dtime').textContent=s.time.local;
-    $('dht').innerHTML=se.error?'<span class="tag bad">LỖI</span>':(se.sim?'<span class="tag warn">GIẢ LẬP</span>':'<span class="tag ok">OK</span>');
+    $('sen').innerHTML=se.error?'<span class="tag bad">LỖI</span>':(se.sim?'<span class="tag warn">GIẢ LẬP</span>':'<span class="tag ok">OK</span>');
     $('rtc').innerHTML=!s.time.rtc_found?'<span class="tag bad">KHÔNG THẤY</span>':'<span class="tag ok">OK</span> '+(s.time.rtc_temp!=null?s.time.rtc_temp.toFixed(1)+' °C':'');
     $('sled').textContent=PAT[s.status_led]||s.status_led;
     if(!cfgDone){$('tOn').value=c.temp_on;$('tOff').value=c.temp_off;$('hOn').value=c.hum_on;$('hOff').value=c.hum_off;cfgDone=true;}
-    if(!lightDone){$('lD').value=li.dark_level;$('lB').value=li.bright_level;lightDone=true;}
     /* bộ đệm cho biểu đồ 10 phút + xu hướng */
     const now=Date.now();
-    if(!BUF.length||now-BUF[BUF.length-1].ts>=4500){BUF.push({ts:now,t:tv,h:hv,l:li.level});while(BUF.length&&now-BUF[0].ts>960000)BUF.shift();}
-    $('tTr').innerHTML=trendHtml('t',tv,0.2,1);$('hTr').innerHTML=trendHtml('h',hv,1,0);$('lTr').innerHTML=trendHtml('l',li.level,30,0);
+    if(!BUF.length||now-BUF[BUF.length-1].ts>=4500){BUF.push({ts:now,t:tv,h:hv,l:li.dark?0:1});while(BUF.length&&now-BUF[0].ts>960000)BUF.shift();}
+    $('tTr').innerHTML=trendHtml('t',tv,0.2,1);$('hTr').innerHTML=trendHtml('h',hv,1,0);
     drawCharts();
   }catch(e){if(e.message!=='auth'){$('devTag').textContent='OFFLINE';$('devTag').className='tag bad';}}
   tickConn();
@@ -340,7 +322,6 @@ async function changeWifi(){
 async function fan(b){try{await api('/api/fan',b);refresh();}catch(e){}}
 async function led(b){try{await api('/api/led',b);refresh();}catch(e){}}
 async function saveCfg(){try{const r=await api('/api/config',{temp_on:+$('tOn').value,temp_off:+$('tOff').value,hum_on:+$('hOn').value,hum_off:+$('hOff').value});$('cfgMsg').textContent=r.ok?'Đã lưu.':('Lỗi: '+r.error);refresh();}catch(e){}}
-async function saveLight(){try{const r=await api('/api/light',{dark:+$('lD').value,bright:+$('lB').value});$('lightMsg').textContent=r.ok?'Đã lưu ngưỡng ánh sáng.':('Lỗi: '+r.error);refresh();}catch(e){}}
 async function sim(on){try{const r=await api('/api/sim',on?{temp:+$('sT').value,hum:+$('sH').value}:{off:true});$('simMsg').textContent=r.ok?(on?'Đang giả lập cảm biến.':'Đã tắt giả lập.'):('Lỗi: '+r.error);refresh();}catch(e){}}
 function buildSlots(list){
   const box=$('slots');box.innerHTML='';
@@ -368,11 +349,12 @@ function draw(id,pts,x0,x1,lines,dec,gap){
   if(pts.length<2){g.fillText('Chưa đủ dữ liệu',6,h/2);return;}
   let ys=pts.map(p=>p.y).concat(lines.map(l=>l.v));
   let mn=Math.min(...ys),mx=Math.max(...ys);if(mx-mn<1){mx+=.5;mn-=.5;}
+  const yn=id==='chL';if(yn){mn=0;mx=1;}
   const sp=(mx-mn)*.08;mn-=sp;mx+=sp;
   const pl=38,pr=4,pt=6,pb=4,W=w-pl-pr,H=h-pt-pb;
   const X=x=>pl+W*(x-x0)/(x1-x0),Y=y=>pt+H*(1-(y-mn)/(mx-mn));
   g.strokeStyle='#1F2937';g.lineWidth=1;
-  for(let i=0;i<=2;i++){const y=pt+H*i/2;g.beginPath();g.moveTo(pl,y);g.lineTo(w-pr,y);g.stroke();g.fillText((mx-(mx-mn)*i/2).toFixed(dec),0,y+3);}
+  for(let i=0;i<=2;i++){const y=pt+H*i/2;g.beginPath();g.moveTo(pl,y);g.lineTo(w-pr,y);g.stroke();g.fillText(yn?['sáng','','tối'][i]:(mx-(mx-mn)*i/2).toFixed(dec),0,y+3);}
   lines.forEach(l=>{g.strokeStyle=l.color;g.setLineDash([4,3]);g.beginPath();g.moveTo(pl,Y(l.v));g.lineTo(w-pr,Y(l.v));g.stroke();g.setLineDash([]);});
   g.strokeStyle='#00E5A0';g.lineWidth=1.8;g.lineJoin='round';g.beginPath();
   pts.forEach((p,i)=>{i&&p.x-pts[i-1].x<=gap?g.lineTo(X(p.x),Y(p.y)):g.moveTo(X(p.x),Y(p.y));});g.stroke();
@@ -380,8 +362,8 @@ function draw(id,pts,x0,x1,lines,dec,gap){
 }
 function drawCharts(){
   if(!cur)return;
-  const c=cur.config,li=cur.light;
-  const L={t:[{v:c.temp_on,color:'#FF4757'}],h:[{v:c.hum_on,color:'#FF4757'}],l:[{v:li.dark_level,color:'#FFA502'}]};
+  const c=cur.config;
+  const L={t:[{v:c.temp_on,color:'#FF4757'}],h:[{v:c.hum_on,color:'#FF4757'}],l:[]};
   let P={t:[],h:[],l:[]},x0,x1,gap=30000;
   if(range==='live'){
     const now=Date.now();x0=now-600000;x1=now;
@@ -395,7 +377,7 @@ function drawCharts(){
   }else{x0=0;x1=1;$('axA').textContent='';$('axB').textContent='';}
   draw('chT',P.t,x0,x1,L.t,1,gap);draw('chH',P.h,x0,x1,L.h,0,gap);draw('chL',P.l,x0,x1,L.l,0,gap);
   const last=a=>a.length?a[a.length-1].y:null;
-  $('cT').textContent=last(P.t)==null?'':last(P.t).toFixed(1)+' °C';$('cH').textContent=last(P.h)==null?'':last(P.h).toFixed(0)+' %';$('cL').textContent=last(P.l)==null?'':last(P.l);
+  $('cT').textContent=last(P.t)==null?'':last(P.t).toFixed(1)+' °C';$('cH').textContent=last(P.h)==null?'':last(P.h).toFixed(0)+' %';$('cL').textContent=last(P.l)==null?'':(last(P.l)?'sáng':'tối');
 }
 function setRange(r){range=r;mark(['rLive','r24'],r==='live'?'rLive':'r24');drawCharts();}
 async function loadHist(){try{hist=await api('/api/history');drawCharts();}catch(e){}}
@@ -408,7 +390,7 @@ async function exportCsv(){
   try{
     const r=await fetch('/api/history.csv',{headers:{'X-Auth':PW}});
     if(!r.ok){$('histMsg').textContent='Không xuất được CSV (mã '+r.status+').';return;}
-    saveFile(await r.blob(),'smartroom-history.csv');
+    saveFile(await r.blob(),'esp32-monitor-history.csv');
   }catch(e){$('histMsg').textContent='Không xuất được CSV.';}
 }
 /*CSV-END*/

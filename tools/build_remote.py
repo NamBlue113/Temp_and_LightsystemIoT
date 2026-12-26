@@ -38,7 +38,7 @@ def build():
         transport = swap(transport, '__%s__' % name, cfg[name])
 
     html = swap(html, '<link rel="manifest" href="/manifest.json">\n', '')
-    html = swap(html, '<title>Smartroom</title>', '<title>Smartroom từ xa</title>')
+    html = swap(html, '<title>ESP32 Monitor</title>', '<title>ESP32 Monitor từ xa</title>')
     html = swap(html, 'input[type=number],input[type=time],input[type=password]{',
                 'input[type=email],input[type=number],input[type=time],input[type=password]{')
     html = swap(html, '<div class="msg" style="margin:0 0 12px">Nhập mật khẩu để xem và điều khiển</div>',
@@ -57,12 +57,12 @@ def build():
     html = block(html, 'CSV', '''async function exportCsv(){
   try{
     const d=await api('/api/history'),p2=n=>String(n).padStart(2,'0');
-    let s='thoi_gian,epoch,nhiet_do_c,do_am_pct,anh_sang\\r\\n';
+    let s='thoi_gian,epoch,nhiet_do_c,do_am_pct,sang_1_toi_0\\r\\n';
     d.ts.forEach((ts,i)=>{
       const x=new Date(ts*1000);
       s+=x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate())+' '+clock(x)+','+ts+','+d.t[i]+','+d.h[i]+','+d.l[i]+'\\r\\n';
     });
-    saveFile(new Blob([s],{type:'text/csv'}),'smartroom-history.csv');
+    saveFile(new Blob([s],{type:'text/csv'}),'esp32-monitor-history.csv');
   }catch(e){$('histMsg').textContent='Không xuất được CSV: '+e.message;}
 }''')
     html = block(html, 'BOOT', "if(!CFG)showLogin('');else{connect();begin();}")

@@ -11,24 +11,22 @@
 // ---------------------------------------------------------------------
 //  Gán chân (khớp với sơ đồ mạch trên breadboard)
 // ---------------------------------------------------------------------
-constexpr uint8_t PIN_I2C_SDA    = 21;  // DS3231 (và OLED nếu thêm sau này)
+constexpr uint8_t PIN_I2C_SDA    = 21;  // SHT31, DS3231, LCD dùng chung bus
 constexpr uint8_t PIN_I2C_SCL    = 22;
-constexpr uint8_t PIN_DHT        = 4;   // DATA của DHT11
-constexpr uint8_t PIN_LED_STATUS = 18;  // LED xanh dương: báo trạng thái mạch
+constexpr uint8_t PIN_LED_STATUS = 18;  // LED xanh: báo trạng thái mạch
 constexpr uint8_t PIN_LED_MAIN   = 19;  // LED chính (đèn được hẹn giờ)
 constexpr uint8_t PIN_FAN_PWM    = 23;  // PWM vào module MOSFET điều khiển quạt
-constexpr uint8_t PIN_LIGHT      = 34;  // ngõ ra analog (AO) của cảm biến ánh sáng - GPIO34 chỉ làm ngõ vào
+constexpr uint8_t PIN_LIGHT      = 4;   // ngõ ra số (DO) của cảm biến ánh sáng
 // GPIO26 (buzzer) chưa dùng trong giai đoạn này.
 
 // ---------------------------------------------------------------------
 //  Cảm biến ánh sáng: đèn Auto chỉ bật khi ĐANG trong khung giờ VÀ phòng tối
-//  Mức sáng = giá trị ADC 0..4095 (0 = tối hẳn). Đo thực tế trên mạch này:
-//  che kín cảm biến ~0-70, phòng bật đèn buổi tối ~270-295.
+//  Module chỉ có ngõ ra số DO; ngưỡng sáng/tối chỉnh bằng biến trở trên module.
 // ---------------------------------------------------------------------
-constexpr bool     LIGHT_DARK_WHEN_HIGH   = false; // false: càng tối điện áp AO càng THẤP (đúng với cảm biến đang dùng)
-constexpr int      LIGHT_DARK_LEVEL       = 120;   // mức sáng <= giá trị này -> coi là TỐI
-constexpr int      LIGHT_BRIGHT_LEVEL     = 200;   // mức sáng >= giá trị này -> coi là SÁNG (ở giữa: giữ nguyên)
+constexpr bool     LIGHT_DARK_WHEN_HIGH   = true;  // DO lên mức CAO khi tối (module LM393 thông dụng); đổi false nếu bị ngược
 constexpr uint32_t LIGHT_READ_INTERVAL_MS = 500;
+constexpr uint16_t LIGHT_HIST_BRIGHT      = 4095;  // giá trị ghi vào lịch sử khi sáng (tối = 0)
+constexpr uint16_t LIGHT_HIST_SPLIT       = 160;   // >= giá trị này là sáng (đọc được cả mẫu analog cũ)
 
 // ---------------------------------------------------------------------
 //  Lịch sử cho biểu đồ: 24 giờ trong RAM, đồng thời ghi flash (LittleFS)
@@ -54,9 +52,9 @@ constexpr int      FAN_MIN_PERCENT  = 30;    // dưới mức này quạt thư�
 constexpr uint32_t FAN_KICK_MS      = 400;   // chạy 100% ngắn khi khởi động để quạt vượt ma sát
 
 // ---------------------------------------------------------------------
-//  Cảm biến DHT11
+//  Cảm biến nhiệt độ - độ ẩm SHT31 (I2C)
 // ---------------------------------------------------------------------
-constexpr uint32_t SENSOR_READ_INTERVAL_MS = 2000;  // DHT11 đọc tối đa 1 lần/giây
+constexpr uint32_t SENSOR_READ_INTERVAL_MS = 2000;  // chu kỳ đọc SHT31
 constexpr uint8_t  SENSOR_FAIL_LIMIT       = 3;     // đọc lỗi liên tiếp bao nhiêu lần thì báo lỗi cảm biến
 
 // ---------------------------------------------------------------------
@@ -92,7 +90,7 @@ constexpr uint32_t WIFI_PORTAL_IDLE_MS   = 300000;  // mở bằng tay mà khôn
 constexpr uint32_t WIFI_SCAN_GAP_MS      = 300;     // nghỉ giữa hai kênh khi quét lúc đang phát Wi-Fi riêng
 constexpr uint32_t WIFI_SCAN_DWELL_MS    = 120;     // thời gian nghe mỗi kênh trong trường hợp đó
 constexpr uint32_t WIFI_OPEN_DELAY_MS    = 500;     // chờ gửi xong phản hồi web rồi mới bật Wi-Fi riêng
-constexpr uint32_t LCD_SHOW_IP_MS        = 10000;   // LCD hiện địa chỉ IP sau khi kết nối
+constexpr uint32_t SCREEN_SHOW_IP_MS     = 10000;   // LCD hiện địa chỉ IP sau khi kết nối
 
 // ---------------------------------------------------------------------
 //  LED trạng thái
@@ -100,12 +98,12 @@ constexpr uint32_t LCD_SHOW_IP_MS        = 10000;   // LCD hiện địa chỉ I
 constexpr uint32_t BOOT_LED_SOLID_MS    = 1000;  // LED trạng thái sáng đứng 1 giây khi cấp nguồn
 
 // ---------------------------------------------------------------------
-//  Màn hình LCD I2C (LCD1602/2004 + mạch PCF8574), chung bus I2C với DS3231
-//  Địa chỉ được tự dò lúc khởi động (thường là 0x27 hoặc 0x3F).
+//  Màn hình LCD I2C (LCD1602 + mạch PCF8574), chung bus I2C với SHT31 và DS3231
+//  Địa chỉ được tự dò lúc khởi động (0x20..0x27 hoặc 0x38..0x3F).
 // ---------------------------------------------------------------------
 constexpr uint8_t  LCD_COLS = 16;
 constexpr uint8_t  LCD_ROWS = 2;
-constexpr uint32_t LCD_UPDATE_INTERVAL_MS = 1000;
+constexpr uint32_t SCREEN_UPDATE_INTERVAL_MS = 1000;
 
 // ---------------------------------------------------------------------
 //  Điều khiển từ xa qua Firebase (tài khoản đặt trong secrets.h)

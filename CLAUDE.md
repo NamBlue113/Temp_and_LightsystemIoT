@@ -4,15 +4,16 @@
 Mở Claude Code tại thư mục này (có `platformio.ini`), nếu không sẽ mất memory.
 
 ## Hệ thống
-ESP32 DevKit V1 (CH340, COM8 hoặc COM9 (xem Device Manager, đã đổi sang COM9 ngày 2026-12-10)): DHT11, DS3231, LCD I2C, cảm biến ánh sáng, quạt PWM qua MOSFET, đèn LED có lịch.
+ESP32 DevKit V1 30 chân (CH340, cổng COM thay đổi (xem Device Manager; ngày 2026-12-26 là COM7)): SHT31, DS3231, LCD1602 + PCF8574 (I2C, 0x21; schematic/PCB và báo cáo còn ghi OLED), cảm biến ánh sáng ngõ DO (GPIO4), quạt PWM qua MOSFET, đèn LED có lịch.
 Có REST API + web UI có mật khẩu (LAN), cài Wi-Fi qua điện thoại (AP + captive portal), lịch sử lưu LittleFS + CSV,
 điều khiển từ xa qua Firebase Realtime Database (REST + SSE, không dùng thư viện Firebase).
 Tài liệu nằm trong `tai-lieu/`: `mo-ta-he-thong.txt` (mô tả đầy đủ), `so-do-khoi.drawio` (sơ đồ khối mới),
-`so-do-mach-final.png` (sơ đồ nối dây), `so-do-cu/` (sơ đồ cũ, còn ghi MQTT), báo cáo `.docx`, `firebase.txt` (bí mật, gitignore).
+`so_do_noi_chan_do_an_esp32.txt` (nối chân thực tế), `pwm+mosfet.jpeg` (ảnh module MOSFET),
+báo cáo `.docx`, `firebase.txt` (bí mật, gitignore).
 Giữ gốc project gọn: `src/`, `include/` (chỉ header), `tools/`, `docs/` (GitHub Pages, sinh tự động), `tai-lieu/`.
 
 ## Bản đồ file
-- `src/main.cpp` — vòng lặp chính, API, lệnh serial test, `runRemoteCommand` (fan, led, config, light, schedule_set, schedule_get, history)
+- `src/main.cpp` — vòng lặp chính, API, lệnh serial test, `runRemoteCommand` (fan, led, config, schedule_set, schedule_get, history)
 - `src/remote.cpp` + `include/remote.h` — task `cloud`: đăng nhập Firebase, ghi state, nhận lệnh qua SSE, trả reply
 - `src/net.cpp`, `include/net.h` — Wi-Fi, AP cài đặt, OTA
 - `src/history.cpp`, `include/history.h` — lịch sử trong flash
@@ -26,9 +27,10 @@ Giữ gốc project gọn: `src/`, `include/` (chỉ header), `tools/`, `docs/` 
 - `database.rules.json` — rules theo UID; sửa xong phải publish thủ công trên Firebase Console (chưa có Firebase CLI)
 
 ## Build / nạp
-- `pio run` build; `pio run -t upload` nạp qua COM8 hoặc COM9 (xem Device Manager, đã đổi sang COM9 ngày 2026-12-10); env `esp32dev_ota` nạp qua `smartroom.local`
+- `pio run` build; `pio run -t upload` nạp qua cổng COM thay đổi (xem Device Manager; ngày 2026-12-26 là COM7); env `esp32dev_ota` nạp qua `smartroom.local`
 - Test hook chỉ bật khi `-DSMARTROOM_TEST` (lệnh serial `cloud <json>`, `cloud expire`, `hist fake N`, `blackout`)
-- Flash ~91.7 %, RAM ~19.6 % (bản production) — gần đầy, cẩn thận khi thêm code.
+- Flash ~68 %, RAM ~19.6 % (bản production, phân vùng riêng `partitions.csv`).
+- Sơ đồ nối chân thật: `tai-lieu/so_do_noi_chan_do_an_esp32.txt` (nguồn chuẩn cho phần cứng).
 - Script test cũ nằm ở scratchpad phiên trước, có thể đã mất.
 
 ## Firebase (project `esp32-smart-b78c4`, vùng asia-southeast1)

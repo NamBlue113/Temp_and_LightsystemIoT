@@ -33,7 +33,7 @@ async function doLogin(){
   CFG={email:email,refresh:r.d.refreshToken};saveCfgLocal();
   idToken=r.d.idToken;expAt=Date.now()+(+r.d.expiresIn)*1000;
   $('pw').value='';$('login').hidden=true;$('loginMsg').textContent='';
-  cfgDone=false;lightDone=false;synced=false;
+  cfgDone=false;synced=false;
   connect();begin();
 }
 function logout(){try{localStorage.removeItem('sr-fb')}catch(e){}location.reload();}
@@ -122,7 +122,7 @@ async function api(p,b){
     if(!isOnline())throw new Error('offline');
     return lastState;
   }
-  const op={'/api/fan':'fan','/api/led':'led','/api/config':'config','/api/light':'light','/api/history':'history',
+  const op={'/api/fan':'fan','/api/led':'led','/api/config':'config','/api/history':'history',
     '/api/schedule':b?'schedule_set':'schedule_get'}[p];
   if(!op)return {ok:false,error:'Chức năng này chỉ dùng được khi ở nhà'};
   const r=await send(op,b);

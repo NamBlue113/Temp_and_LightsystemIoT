@@ -117,8 +117,8 @@ static void testStatus() {
   CHECK(pickStatusPattern(in) == StatusPattern::OverThreshold);
   in.rtcFault = true;
   CHECK(pickStatusPattern(in) == StatusPattern::RtcFault);
-  in.dhtError = true;
-  CHECK(pickStatusPattern(in) == StatusPattern::DhtError);
+  in.sensorError = true;
+  CHECK(pickStatusPattern(in) == StatusPattern::SensorError);
   in.ota = true;
   CHECK(pickStatusPattern(in) == StatusPattern::Ota);
 
@@ -129,8 +129,8 @@ static void testStatus() {
   b.backendEnabled = true; b.overThreshold = true;
   CHECK(pickStatusPattern(b) == StatusPattern::OverThreshold);
 
-  // DhtError: 3 nháy (150 sáng/150 tắt), nghỉ 2000 -> chu kỳ 2900 ms
-  StatusPattern d = StatusPattern::DhtError;
+  // SensorError: 3 nháy (150 sáng/150 tắt), nghỉ 2000 -> chu kỳ 2900 ms
+  StatusPattern d = StatusPattern::SensorError;
   CHECK(statusLedLevel(d, 0));    CHECK(statusLedLevel(d, 149));
   CHECK(!statusLedLevel(d, 150)); CHECK(!statusLedLevel(d, 299));
   CHECK(statusLedLevel(d, 300));  CHECK(!statusLedLevel(d, 450));
@@ -166,7 +166,7 @@ static void testStatus() {
 
   CHECK(statusLedLevel(StatusPattern::OverThreshold, 0));
   CHECK(statusLedLevel(StatusPattern::OverThreshold, 123456));
-  CHECK(std::strcmp(statusPatternName(StatusPattern::DhtError), "dht_error") == 0);
+  CHECK(std::strcmp(statusPatternName(StatusPattern::SensorError), "sensor_error") == 0);
 }
 
 int main() {

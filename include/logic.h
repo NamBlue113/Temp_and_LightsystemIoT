@@ -119,7 +119,7 @@ inline void formatHHMM(uint16_t minutes, char* buf) {
 // ---------------------------------------------------------------------
 enum class StatusPattern : uint8_t {
   Ota,             // đang cập nhật firmware
-  DhtError,        // lỗi cảm biến DHT11
+  SensorError,        // lỗi cảm biến SHT31
   RtcFault,        // không có RTC hoặc chưa có giờ hợp lệ
   OverThreshold,   // đang vượt ngưỡng
   WifiConnecting,  // đang kết nối Wi-Fi
@@ -129,7 +129,7 @@ enum class StatusPattern : uint8_t {
 
 struct StatusInputs {
   bool ota = false;
-  bool dhtError = false;
+  bool sensorError = false;
   bool rtcFault = false;
   bool overThreshold = false;
   bool wifiConnecting = false;
@@ -137,10 +137,10 @@ struct StatusInputs {
   bool backendLost = false;
 };
 
-// Thứ tự ưu tiên (cao -> thấp): OTA > lỗi DHT > lỗi RTC > vượt ngưỡng > Wi-Fi > backend > bình thường
+// Thứ tự ưu tiên (cao -> thấp): OTA > lỗi SHT31 > lỗi RTC > vượt ngưỡng > Wi-Fi > backend > bình thường
 inline StatusPattern pickStatusPattern(const StatusInputs& in) {
   if (in.ota)            return StatusPattern::Ota;
-  if (in.dhtError)       return StatusPattern::DhtError;
+  if (in.sensorError)       return StatusPattern::SensorError;
   if (in.rtcFault)       return StatusPattern::RtcFault;
   if (in.overThreshold)  return StatusPattern::OverThreshold;
   if (in.wifiConnecting) return StatusPattern::WifiConnecting;
@@ -162,7 +162,7 @@ inline bool flashSequence(uint32_t t, int n, uint32_t onMs, uint32_t offMs, uint
 inline bool statusLedLevel(StatusPattern pat, uint32_t t) {
   switch (pat) {
     case StatusPattern::Ota:            return (t % 1000) < 500;              // nháy đều 1 Hz
-    case StatusPattern::DhtError:       return flashSequence(t, 3, 150, 150, 2000);
+    case StatusPattern::SensorError:       return flashSequence(t, 3, 150, 150, 2000);
     case StatusPattern::RtcFault:       return flashSequence(t, 4, 150, 150, 2000);
     case StatusPattern::OverThreshold:  return true;                          // sáng đứng
     case StatusPattern::WifiConnecting: return (t % 200) < 100;               // nháy nhanh 5 Hz
@@ -175,7 +175,7 @@ inline bool statusLedLevel(StatusPattern pat, uint32_t t) {
 inline const char* statusPatternName(StatusPattern pat) {
   switch (pat) {
     case StatusPattern::Ota:            return "ota";
-    case StatusPattern::DhtError:       return "dht_error";
+    case StatusPattern::SensorError:       return "sensor_error";
     case StatusPattern::RtcFault:       return "rtc_fault";
     case StatusPattern::OverThreshold:  return "over_threshold";
     case StatusPattern::WifiConnecting: return "wifi_connecting";

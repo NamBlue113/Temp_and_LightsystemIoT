@@ -1,0 +1,135 @@
+=====================================================================
+SƠ ĐỒ NỐI CHÂN ĐỒ ÁN ESP32
+(ESP32 DevKit V1 30 chân - cảm biến - RTC - màn hình - quạt PWM)
+Cập nhật: 26/12/2026
+=====================================================================
+
+LƯU Ý CHUNG
+- Chân GPIO trên board thật nằm ở vị trí khác hình mô phỏng.
+  Luôn đọc nhãn in trên board (D4, D18, D19, D21, D22, D23...).
+- Không cắm 4 chân của một module vào cùng MỘT hàng breadboard
+  (5 lỗ A-E của một hàng nối chung với nhau, sẽ bị chập).
+- Chỉ dùng chế độ đo thông mạch (bíp) khi đã TẮT nguồn.
+- Khi nạp code qua USB: tháo dây 5V -> chân 5V của ESP32.
+
+---------------------------------------------------------------------
+1. NGUỒN
+---------------------------------------------------------------------
+Nguồn 5V (adapter 5V/2A, hoặc mạch hạ áp đã chỉnh đúng 5V)
+  Cực +  ->  Rail + của breadboard
+  Cực -  ->  Rail - của breadboard (GND chung)
+
+Tụ hóa 470 uF / 16V (đặt gần module MOSFET và quạt)
+  Chân dài (+)           ->  Rail +
+  Chân có vạch (-)       ->  Rail -
+
+---------------------------------------------------------------------
+2. BẢNG CHÂN ESP32
+---------------------------------------------------------------------
+Chân ESP32   Nối với                                  Chức năng
+----------   -----------------------------------      ---------------------------
+5V (VIN)     Rail +                                   Cấp nguồn cho ESP32
+GND          Rail -                                   Mass chung
+3V3          VCC/VIN của SHT31, DS3231, LCD,         Cấp 3.3V cho các module
+             VCC của cảm biến ánh sáng
+GPIO4        DO của cảm biến ánh sáng                 Đọc tín hiệu ánh sáng (số)
+GPIO18       Điện trở 200 ohm -> chân + LED xanh      LED báo trạng thái
+GPIO19       Điện trở 200 ohm -> chân + LED đỏ        LED đèn chính
+GPIO21       SDA của SHT31, DS3231, LCD              I2C - dữ liệu
+GPIO22       SCL của SHT31, DS3231, LCD              I2C - xung nhịp
+GPIO23       TRIG/PWM của module MOSFET               Điều khiển tốc độ quạt (PWM)
+
+---------------------------------------------------------------------
+3. CHI TIẾT TỪNG KHỐI
+---------------------------------------------------------------------
+
+3.1 Cảm biến nhiệt độ - độ ẩm SHT31 (I2C, địa chỉ 0x44 hoặc 0x45)
+  VIN  ->  3V3
+  GND  ->  Rail -
+  SDA  ->  GPIO21
+  SCL  ->  GPIO22
+
+3.2 Module RTC DS3231 (I2C, địa chỉ 0x68)
+  VCC  ->  3V3
+  GND  ->  Rail -
+  SDA  ->  GPIO21
+  SCL  ->  GPIO22
+  SQW  ->  để trống (chỉ cần khi dùng báo thức / ngắt)
+
+3.3 Màn hình LCD I2C (LCD1602 + PCF8574, địa chỉ đang dùng 0x21)
+  Thứ tự chân in trên module: GND, VCC, SDA, SCL
+  GND  ->  Rail -
+  VCC  ->  3V3
+  SDA  ->  GPIO21
+  SCL  ->  GPIO22
+  (Nối theo chữ in trên module, không nối theo màu dây.)
+
+3.4 Cảm biến ánh sáng (3 chân: DO, GND, VCC)
+  VCC  ->  3V3   (không cấp 5V, vì chân DO sẽ ra 5V, nguy hiểm cho ESP32)
+  GND  ->  Rail -
+  DO   ->  GPIO4
+  (DO là ngõ ra số: sáng/tối. Ngưỡng chỉnh bằng biến trở nhỏ trên module.)
+
+3.5 LED đỏ (đèn chính)
+  GPIO19 -> điện trở 200 ohm -> chân dài (+) của LED
+  Chân ngắn (-) của LED -> Rail -
+
+3.6 LED xanh (báo trạng thái)
+  GPIO18 -> điện trở 200 ohm -> chân dài (+) của LED
+  Chân ngắn (-) của LED -> Rail -
+
+3.7 Module MOSFET PWM (XY-MOS, 2 MOSFET D4184)
+  Nhãn in ở MẶT SAU module (cổng vít ở bên trái):
+    Hàng trên : OUT+  OUT-
+    Hàng dưới : VIN+  VIN-
+  Khi lật sang mặt trước (cổng vít bên trái): hàng trên là VIN,
+  hàng dưới là OUT, cực + nằm bên trái trong mỗi hàng.
+
+  Nguồn vào:
+    VIN+  ->  Rail +
+    VIN-  ->  Rail -
+  Tín hiệu điều khiển (hàng lỗ/pad J1):
+    TRIG/PWM  ->  GPIO23   (nhóm 2 lỗ tròn + 1 lỗ lớn)
+    GND       ->  Rail -   (nhóm có lỗ vuông)
+  Ra tải:
+    OUT+  ->  dây + (đỏ) của quạt
+    OUT-  ->  dây - (đen) của quạt
+
+3.8 Quạt 5V và diode chống xung ngược (1N5819)
+  Quạt: dây + -> OUT+, dây - -> OUT-
+  Diode song song với quạt:
+    Cathode (đầu có vạch bạc)  ->  OUT+
+    Anode (đầu không vạch)     ->  OUT-
+  Cắm ngược diode sẽ gây ngắn mạch và diode nóng bỏng. Soát chiều
+  hai lần trước khi cấp nguồn.
+
+---------------------------------------------------------------------
+4. BẢNG ĐỊA CHỈ I2C TRÊN BUS (GPIO21 / GPIO22)
+---------------------------------------------------------------------
+  SHT31   0x44 (hoặc 0x45)
+  LCD    0x21
+  DS3231  0x68
+  Chạy sketch I2C Scanner để kiểm tra, phải thấy đủ các địa chỉ trên.
+
+---------------------------------------------------------------------
+5. THỨ TỰ LẮP VÀ KIỂM TRA
+---------------------------------------------------------------------
+  1. Khi chưa cấp nguồn: đo thông mạch giữa Rail + và Rail -,
+     đồng hồ KHÔNG được bíp.
+  2. Cấp 5V, đo bằng DCV: Rail + / Rail - ~ 5V; chân 5V - GND của ESP32
+     ~ 5V; chân 3V3 - GND ~ 3.3V (que đỏ vào chân cần đo).
+  3. Lắp thử từng khối, đo lại 3V3 sau mỗi lần: LED -> cảm biến ánh sáng
+     -> SHT31 -> DS3231 -> LCD -> module MOSFET.
+  4. Module MOSFET: chạy code nháy GPIO23, đo OUT+ - OUT- khi chưa nối
+     quạt: ~5V khi GPIO23 cao, ~0V khi thấp. Sau đó mới nối quạt và diode.
+  5. Khối nào làm 3V3 tụt thấp hoặc linh kiện nóng bất thường:
+     ngắt nguồn ngay và kiểm tra dây, chiều cắm, ngắn mạch của khối đó.
+
+---------------------------------------------------------------------
+6. CÁC PHẦN ĐÃ BỎ SO VỚI PHIÊN BẢN ĐẦU
+---------------------------------------------------------------------
+  - DHT11 thay bằng SHT31 (I2C), GPIO4 chuyển sang cảm biến ánh sáng.
+  - Không dùng MOSFET IRLZ44N rời và các điện trở gate 100 ohm / 10 kohm
+    (module MOSFET đã có sẵn).
+
+=====================================================================

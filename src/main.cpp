@@ -1,7 +1,7 @@
 /*
- * Smartroom ESP32
+ * Hệ thống giám sát và điều khiển môi trường dùng ESP32
  *
- *  - DHT11: nhiệt độ + độ ẩm
+ *  - SHT31 (I2C): nhiệt độ + độ ẩm
  *  - Quạt 5V qua module MOSFET, PWM nhiều mức; tự động theo nhiệt độ HOẶC độ ẩm (có hysteresis)
  *  - LED chính: hẹn giờ nhiều khung (kể cả qua nửa đêm), giờ từ NTP + RTC DS3231
  *  - Auto/Manual riêng cho quạt và đèn
@@ -20,7 +20,7 @@
 #include <Wire.h>
 #include <time.h>
 #include <sys/time.h>
-#include <DHT.h>
+#include <Adafruit_SHT31.h>
 #include <RTClib.h>
 #include <ArduinoJson.h>
 #include <LiquidCrystal_I2C.h>
@@ -49,7 +49,7 @@
 // =====================================================================
 enum class Mode : uint8_t { Auto = 0, Manual = 1 };
 
-static DHT         dht(PIN_DHT, DHT11);
+static Adafruit_SHT31 sht(&Wire);
 static RTC_DS3231  rtc;
 static WebServer   server(80);
 static Preferences prefs;
@@ -61,8 +61,10 @@ static logic::Slot          slots[MAX_SLOTS];
 // Cảm biến
 static float    g_temp = NAN, g_hum = NAN;
 static bool     g_haveReading = false;
-static uint8_t  g_dhtFail = 0;
-static bool     g_dhtError = false;
+static uint8_t  g_sensorFail = 0;
+static bool     g_sensorError = false;
+static bool     g_i2cOk = false;     // bus I2C đã khởi động được
+static bool     g_shtReady = false;
 static uint32_t g_lastSensorMs = 0;
 static bool     g_simActive = false;
 
@@ -93,15 +95,9 @@ static bool     g_otaActive = false;
 static logic::StatusPattern g_pattern = logic::StatusPattern::Normal;
 static uint32_t             g_patternStartMs = 0;
 
-// Cảm biến ánh sáng
-static int  g_lightRaw = 0;      // giá trị ADC đã làm mượt (0..4095)
-static int  g_lightPct = -1;     // mức sáng 0..100 (-1 = chưa đọc)
+// Cảm biến ánh sáng (ngõ ra số DO)
+static bool g_lightRead = false; // đã đọc lần nào chưa
 static bool g_isDark = false;    // phòng đang tối?
-
-// Ngưỡng ánh sáng (đổi được từ web, lưu trong NVS) và mức sáng hiện tại 0..4095
-static int g_lightDarkLevel   = LIGHT_DARK_LEVEL;
-static int g_lightBrightLevel = LIGHT_BRIGHT_LEVEL;
-static int g_lightLevel       = 0;
 
 // Chống dò mật khẩu web
 static uint8_t  g_authFails = 0;
@@ -287,8 +283,8 @@ static void setSim(bool active, float t, float h) {
   g_fanAutoPercent = 0;
   if (active) {
     g_simActive = true;
-    g_dhtFail = 0;
-    g_dhtError = false;
+    g_sensorFail = 0;
+    g_sensorError = false;
     processReading(t, h);
     Serial.printf("[sim] giả lập T=%.1f H=%.0f\n", t, h);
   } else {
@@ -299,67 +295,46 @@ static void setSim(bool active, float t, float h) {
   }
 }
 
+static bool beginSht() {
+  return sht.begin(0x44) || sht.begin(0x45);
+}
+
 static void handleSensor(uint32_t now) {
   if ((uint32_t)(now - g_lastSensorMs) < SENSOR_READ_INTERVAL_MS) return;
   g_lastSensorMs = now;
 
   if (g_simActive) return;   // đang giả lập: giữ nguyên giá trị giả
 
-  float h = dht.readHumidity();
-  float t = dht.readTemperature();
-  if (isnan(h) || isnan(t)) {
-    if (g_dhtFail < 255) g_dhtFail++;
-    if (!g_dhtError && g_dhtFail >= SENSOR_FAIL_LIMIT) {
-      g_dhtError = true;
-      Serial.println(F("[dht] LỖI: không đọc được DHT11 - quạt tự động tạm dừng"));
+  if (!g_shtReady && g_i2cOk) g_shtReady = beginSht();
+  float t = NAN, h = NAN;
+  if (!g_shtReady || !sht.readBoth(&t, &h) || isnan(t) || isnan(h)) {
+    g_shtReady = false;      // lần sau khởi động lại cảm biến
+    if (g_sensorFail < 255) g_sensorFail++;
+    if (!g_sensorError && g_sensorFail >= SENSOR_FAIL_LIMIT) {
+      g_sensorError = true;
+      Serial.println(F("[sht31] LỖI: không đọc được SHT31 - quạt tự động tạm dừng"));
     }
     return;
   }
-  if (g_dhtError) Serial.println(F("[dht] cảm biến đã đọc lại bình thường"));
-  g_dhtFail = 0;
-  g_dhtError = false;
+  if (g_sensorError) Serial.println(F("[sht31] cảm biến đã đọc lại bình thường"));
+  g_sensorFail = 0;
+  g_sensorError = false;
   processReading(t, h);
 }
 
 // =====================================================================
-//  Cảm biến ánh sáng (analog): xác định phòng tối/sáng, có vùng trễ + thời gian giữ
+//  Cảm biến ánh sáng (ngõ ra số DO): xác định phòng tối/sáng, có thời gian giữ
 // =====================================================================
-static void loadLight() {
-  prefs.begin(NVS_NAMESPACE, false);
-  int d = prefs.getInt("ld", LIGHT_DARK_LEVEL);
-  int b = prefs.getInt("lb", LIGHT_BRIGHT_LEVEL);
-  prefs.end();
-  if (d >= 0 && b <= 4095 && d < b) { g_lightDarkLevel = d; g_lightBrightLevel = b; }
-}
-
-static void saveLight() {
-  prefs.begin(NVS_NAMESPACE, false);
-  prefs.putInt("ld", g_lightDarkLevel);
-  prefs.putInt("lb", g_lightBrightLevel);
-  prefs.end();
-}
-
 static void handleLight(uint32_t now) {
   static uint32_t last = 0, pendingSince = 0;
-  static bool first = true, pending = false;
-  if (!first && (uint32_t)(now - last) < LIGHT_READ_INTERVAL_MS) return;
+  static bool pending = false;
+  if (g_lightRead && (uint32_t)(now - last) < LIGHT_READ_INTERVAL_MS) return;
   last = now;
 
-  uint32_t sum = 0;
-  for (int i = 0; i < 8; i++) sum += analogRead(PIN_LIGHT);
-  int raw = (int)(sum / 8);
-  g_lightRaw = first ? raw : (g_lightRaw * 3 + raw) / 4;
-  int level = LIGHT_DARK_WHEN_HIGH ? (4095 - g_lightRaw) : g_lightRaw;   // mức sáng 0..4095
-  int pct = level * 100 / 4095;
-  g_lightPct = pct;
-  g_lightLevel = level;
+  bool want = (digitalRead(PIN_LIGHT) == HIGH) == LIGHT_DARK_WHEN_HIGH;
 
-  bool want = g_isDark;
-  if (level <= g_lightDarkLevel)        want = true;
-  else if (level >= g_lightBrightLevel) want = false;
-
-  if (first) {
-    first = false;
+  if (!g_lightRead) {
+    g_lightRead = true;
     g_isDark = want;
     g_ledDirty = true;
     return;
@@ -370,7 +345,7 @@ static void handleLight(uint32_t now) {
     pending = false;
     g_isDark = want;
     g_ledDirty = true;
-    Serial.printf("[ánh sáng] phòng %s (mức sáng %d/4095)\n", g_isDark ? "TỐI" : "SÁNG", level);
+    Serial.printf("[ánh sáng] phòng %s\n", g_isDark ? "TỐI" : "SÁNG");
   }
 }
 
@@ -383,7 +358,7 @@ static void handleHistory(uint32_t now) {
   static uint32_t lastCheck = 0;
   if ((uint32_t)(now - lastCheck) < 1000) return;
   lastCheck = now;
-  if (g_simActive || g_dhtError || !g_haveReading || g_lightPct < 0 || !timeIsValid()) return;
+  if (g_simActive || g_sensorError || !g_haveReading || !g_lightRead || !timeIsValid()) return;
   // So theo giờ thật để khởi động lại nhiều lần không ghi mẫu dày hơn chu kỳ.
   // Nếu giờ bị chỉnh lùi hơn 1 giờ thì ghi tiếp bình thường.
   uint32_t t = (uint32_t)time(nullptr);
@@ -394,7 +369,7 @@ static void handleHistory(uint32_t now) {
   s.ts = t;
   s.t10 = (int16_t)lroundf(g_temp * 10.0f);
   s.h = (uint8_t)constrain((int)lroundf(g_hum), 0, 100);
-  s.light = (uint16_t)constrain(g_lightLevel, 0, 4095);
+  s.light = g_isDark ? 0 : LIGHT_HIST_BRIGHT;
   history::add(s);
 }
 
@@ -402,7 +377,7 @@ static void updateOutputs(uint32_t now) {
   // --- Quạt ---
   int desired;
   if (g_fanMode == Mode::Manual)  desired = g_fanManualPercent;
-  else                            desired = g_dhtError ? 0 : g_fanAutoPercent;
+  else                            desired = g_sensorError ? 0 : g_fanAutoPercent;
   setFanPercent(desired);
   fanApplyDuty();
 
@@ -432,9 +407,9 @@ static void updateStatusLed(uint32_t now) {
   }
   logic::StatusInputs in;
   in.ota            = g_otaActive;
-  in.dhtError       = g_dhtError;
+  in.sensorError       = g_sensorError;
   in.rtcFault       = (!g_rtcFound || !timeIsValid());
-  in.overThreshold  = !g_dhtError && g_haveReading && (fanState.tempHot || fanState.humHigh);
+  in.overThreshold  = !g_sensorError && g_haveReading && (fanState.tempHot || fanState.humHigh);
   in.wifiConnecting = (WiFi.status() != WL_CONNECTED);
   in.backendEnabled = remote::enabled();
   in.backendLost    = !remote::connected();
@@ -482,14 +457,14 @@ static void lcdInit() {
   g_lcd->backlight();
   g_lcd->clear();
   g_lcd->setCursor(0, 0);
-  g_lcd->print(F("Smartroom v" FW_VERSION));
+  g_lcd->print(F("ESP32 Monitor"));
   Serial.printf("[lcd] tìm thấy LCD tại 0x%02X\n", lcdAddr);
 }
 
-static void updateLcd(uint32_t now) {
+static void updateScreen(uint32_t now) {
   static uint32_t last = 0;
   static char prev[2][LCD_COLS + 1] = { "", "" };
-  if (!g_lcd || now < 1500 || (uint32_t)(now - last) < LCD_UPDATE_INTERVAL_MS) return;
+  if (!g_lcd || now < 1500 || (uint32_t)(now - last) < SCREEN_UPDATE_INTERVAL_MS) return;
   last = now;
 
   char line[2][32];
@@ -502,14 +477,14 @@ static void updateLcd(uint32_t now) {
   }
   // LCD không có dấu tiếng Việt nên dùng chữ không dấu
   // Vừa kết nối: hiện địa chỉ IP. Đang phát Wi-Fi riêng: xen kẽ 4 giây hướng dẫn / 4 giây số liệu.
-  if (net::connected() && net::connectedAt() != 0 && (uint32_t)(millis() - net::connectedAt()) < LCD_SHOW_IP_MS) {
+  if (net::connected() && net::connectedAt() != 0 && (uint32_t)(millis() - net::connectedAt()) < SCREEN_SHOW_IP_MS) {
     snprintf(line[0], sizeof(line[0]), "WiFi OK");
     snprintf(line[1], sizeof(line[1]), "%s", WiFi.localIP().toString().c_str());
   } else if (net::portalActive() && !net::connected() && (now / 4000) % 2 == 0) {
     snprintf(line[0], sizeof(line[0]), "%s", SETUP_AP_SSID);
     snprintf(line[1], sizeof(line[1]), "%s", WiFi.softAPIP().toString().c_str());
   } else {
-    if (g_dhtError)          snprintf(line[0], sizeof(line[0]), "DHT loi    %s", hhmm);
+    if (g_sensorError)          snprintf(line[0], sizeof(line[0]), "SHT31 loi  %s", hhmm);
     else if (!g_haveReading) snprintf(line[0], sizeof(line[0]), "Dang doc.. %s", hhmm);
     else                     snprintf(line[0], sizeof(line[0]), "%4.1fC %2.0f%% %s", g_temp, g_hum, hhmm);
     snprintf(line[1], sizeof(line[1]), "Fan:%3d%% Led:%s", g_fanPercent, g_ledOutput ? "ON" : "OFF");
@@ -603,14 +578,14 @@ static String statusJson() {
   }
 
   JsonObject s = d["sensor"].to<JsonObject>();
-  if (g_haveReading && !g_dhtError) {
+  if (g_haveReading && !g_sensorError) {
     s["temperature"] = g_temp;
     s["humidity"] = g_hum;
   } else {
     s["temperature"] = nullptr;
     s["humidity"] = nullptr;
   }
-  s["error"] = g_dhtError;
+  s["error"] = g_sensorError;
   s["sim"] = g_simActive;
 
   JsonObject f = d["fan"].to<JsonObject>();
@@ -627,12 +602,7 @@ static String statusJson() {
   l["auto_on"] = g_ledAutoOn;
 
   JsonObject li = d["light"].to<JsonObject>();
-  li["percent"] = g_lightPct;
-  li["raw"] = g_lightRaw;
   li["dark"] = g_isDark;
-  li["level"] = g_lightLevel;
-  li["dark_level"] = g_lightDarkLevel;
-  li["bright_level"] = g_lightBrightLevel;
 
   JsonObject c = d["config"].to<JsonObject>();
   c["temp_on"] = params.tempOn;
@@ -659,13 +629,13 @@ static void printStatusLine() {
   char tbuf[24];
   formatLocalTime(tbuf, sizeof(tbuf));
   char th[24];
-  if (g_haveReading && !g_dhtError) snprintf(th, sizeof(th), "T=%.1fC H=%.0f%%", g_temp, g_hum);
+  if (g_haveReading && !g_sensorError) snprintf(th, sizeof(th), "T=%.1fC H=%.0f%%", g_temp, g_hum);
   else                              snprintf(th, sizeof(th), "T=-- H=--");
-  Serial.printf("[%s] %s%s | quạt: %s %d%% | đèn: %s %s | ánh sáng: %d%% raw=%d (%s) | wifi: %s | LED trạng thái: %s\n",
+  Serial.printf("[%s] %s%s | quạt: %s %d%% | đèn: %s %s | ánh sáng: %s | wifi: %s | LED trạng thái: %s\n",
                 tbuf, th, g_simActive ? " (giả lập)" : "",
                 g_fanMode == Mode::Auto ? "AUTO" : "THỦ CÔNG", g_fanPercent,
                 g_ledMode == Mode::Auto ? "AUTO" : "THỦ CÔNG", g_ledOutput ? "sáng" : "tắt",
-                g_lightPct, g_lightRaw, g_isDark ? "tối" : "sáng",
+                g_isDark ? "tối" : "sáng",
                 WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "chưa kết nối",
                 logic::statusPatternName(g_pattern));
 }
@@ -779,18 +749,6 @@ static bool cmdConfig(JsonVariantConst d, const char** err) {
   return applyThresholds(tOn, tOff, hOn, hOff, err);
 }
 
-static bool cmdLight(JsonVariantConst d, const char** err) {
-  int dk = d["dark"] | g_lightDarkLevel;
-  int br = d["bright"] | g_lightBrightLevel;
-  if (dk < 0 || br > 4095 || dk + 20 > br) { *err = "Nguong TOI phai nho hon nguong SANG it nhat 20 (0..4095)"; return false; }
-  g_lightDarkLevel = dk;
-  g_lightBrightLevel = br;
-  saveLight();
-  g_ledDirty = true;
-  Serial.printf("[ánh sáng] ngưỡng: tối <= %d, sáng >= %d\n", dk, br);
-  return true;
-}
-
 static bool cmdScheduleSet(JsonVariantConst d, const char** err) {
   if (!d["slots"].is<JsonArrayConst>()) { *err = "thieu mang slots"; return false; }
   JsonArrayConst arr = d["slots"].as<JsonArrayConst>();
@@ -840,7 +798,7 @@ static void fillHistory(JsonDocument& d) {
     ts.add(s.ts);
     t.add(serialized(String(s.t10 / 10.0f, 1)));
     h.add(s.h);
-    l.add(s.light);
+    l.add(s.light >= LIGHT_HIST_SPLIT ? 1 : 0);
     end = s.ts;
     n++;
   }
@@ -889,7 +847,7 @@ static void csvRow(const history::Sample& s, void* p) {
   char when[24], row[80];
   strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S", &lt);
   snprintf(row, sizeof(row), "%s,%lu,%.1f,%u,%u\r\n", when, (unsigned long)s.ts,
-           s.t10 / 10.0f, (unsigned)s.h, (unsigned)s.light);
+           s.t10 / 10.0f, (unsigned)s.h, s.light >= LIGHT_HIST_SPLIT ? 1u : 0u);
   c->buf += row;
   c->rows++;
   if (c->buf.length() >= 1400) {
@@ -904,13 +862,13 @@ static void handleApiHistoryCsv() {
   int days = server.arg("days").toInt();
   if (days > 0 && days <= HIST_KEEP_DAYS && timeIsValid()) from = (uint32_t)time(nullptr) - (uint32_t)days * 86400UL;
   server.sendHeader("Cache-Control", "no-store");
-  server.sendHeader("Content-Disposition", "attachment; filename=\"smartroom-history.csv\"");
+  server.sendHeader("Content-Disposition", "attachment; filename=\"esp32-monitor-history.csv\"");
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "text/csv; charset=utf-8", "");
   CsvCtx c;
   c.rows = 0;
   c.buf.reserve(1600);
-  c.buf = "thoi_gian,epoch,nhiet_do_c,do_am_pct,anh_sang\r\n";
+  c.buf = "thoi_gian,epoch,nhiet_do_c,do_am_pct,sang_1_toi_0\r\n";
   if (history::flashOk()) {
     history::forEachStored(from, csvRow, &c);
   } else {
@@ -1063,7 +1021,6 @@ static void setupWeb() {
   server.on("/api/wifi/save", HTTP_POST, handleApiWifiSave);
   server.on("/api/wifi/forget", HTTP_POST, handleApiWifiForget);
   server.on("/manifest.json", HTTP_GET, []() { server.send_P(200, "application/manifest+json", MANIFEST_JSON); });
-  server.on("/api/light", HTTP_POST, []() { handleCommand(cmdLight); });
   server.on("/api/history", HTTP_GET, handleApiHistory);
   server.on("/api/history.csv", HTTP_GET, handleApiHistoryCsv);
   server.on("/api/status", HTTP_GET, handleApiStatus);
@@ -1132,7 +1089,6 @@ static String runRemoteCommand(const String& payload, bool* changed) {
     if      (!strcmp(op, "fan"))          { ok = cmdFan(body, &err); *changed = ok; }
     else if (!strcmp(op, "led"))          { ok = cmdLed(body, &err); *changed = ok; }
     else if (!strcmp(op, "config"))       { ok = cmdConfig(body, &err); *changed = ok; }
-    else if (!strcmp(op, "light"))        { ok = cmdLight(body, &err); *changed = ok; }
     else if (!strcmp(op, "schedule_set")) { ok = cmdScheduleSet(body, &err); *changed = ok; }
     else if (!strcmp(op, "schedule_get")) { fillSchedule(out); ok = true; }
     else if (!strcmp(op, "history"))      { fillHistory(out); ok = true; }
@@ -1348,7 +1304,7 @@ static void handleSerial() {
 void setup() {
   Serial.begin(115200);
   delay(200);
-  Serial.printf("\n=== Smartroom ESP32 v%s ===\n", FW_VERSION);
+  Serial.printf("\n=== ESP32 Monitor v%s ===\n", FW_VERSION);
 
   // Ngõ ra: tắt hết trước, LED trạng thái sáng đứng trong lúc khởi động
   pinMode(PIN_LED_MAIN, OUTPUT);
@@ -1357,17 +1313,15 @@ void setup() {
   digitalWrite(PIN_LED_STATUS, HIGH);
   fanPwmInit();
   pinMode(PIN_LIGHT, INPUT);
-  loadLight();
 
   loadSettings();
   Serial.printf("[cấu hình] ngưỡng: nhiệt độ %.1f/%.1f C, độ ẩm %.0f/%.0f %%\n",
                 params.tempOn, params.tempOff, params.humOn, params.humOff);
   printSlots();
 
-  dht.begin();
   history::begin();
 
-  // RTC (I2C)
+  // I2C: SHT31, RTC, LCD
   // Kiểm tra bus trước: lúc rảnh SDA và SCL phải ở mức cao. Nếu bị giữ thấp
   // (chạm GND, module không có nguồn...) thì bỏ qua I2C để firmware không bị treo.
   pinMode(PIN_I2C_SDA, INPUT_PULLUP);
@@ -1388,13 +1342,14 @@ void setup() {
   Serial.printf("[i2c] kiểm tra bus: SDA %s, SCL %s, chạm nhau: %s\n",
                 sdaLow ? "THẤP" : "cao", sclLow ? "THẤP" : "cao", shorted ? "CÓ" : "không");
   if (shorted) {
-    Serial.println(F("[i2c] LỖI: SDA và SCL đang chạm nhau - bỏ qua RTC và LCD"));
+    Serial.println(F("[i2c] LỖI: SDA và SCL đang chạm nhau - bỏ qua SHT31, RTC và LCD"));
   } else if (sdaLow || sclLow) {
-    Serial.printf("[i2c] LỖI: bus bị kẹt mức thấp (SDA/GPIO%d: %s, SCL/GPIO%d: %s) - bỏ qua RTC và LCD\n",
+    Serial.printf("[i2c] LỖI: bus bị kẹt mức thấp (SDA/GPIO%d: %s, SCL/GPIO%d: %s) - bỏ qua SHT31, RTC và LCD\n",
                   PIN_I2C_SDA, sdaLow ? "THẤP" : "ok", PIN_I2C_SCL, sclLow ? "THẤP" : "ok");
   } else {
     Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
     Wire.setTimeOut(50);
+    g_i2cOk = true;
     g_rtcFound = rtc.begin(&Wire);
     lcdInit();
   }
@@ -1427,7 +1382,7 @@ void loop() {
   updateOutputs(now);
   handleRemote(now);
   updateStatusLed(now);
-  updateLcd(now);
+  updateScreen(now);
 
   static uint32_t lastPrint = 0;
   if ((uint32_t)(now - lastPrint) >= STATUS_PRINT_INTERVAL_MS) {

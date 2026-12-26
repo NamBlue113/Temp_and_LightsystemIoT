@@ -1,5 +1,5 @@
 ================================================================================
-        MÔ TẢ HỆ THỐNG SMARTROOM - PHÒNG THÔNG MINH DÙNG ESP32
+        MÔ TẢ HỆ THỐNG GIÁM SÁT VÀ ĐIỀU KHIỂN MÔI TRƯỜNG DÙNG ESP32
 ================================================================================
 
 MỤC LỤC
@@ -18,7 +18,7 @@ MỤC LỤC
 1. TỔNG QUAN
 ================================================================================
 
-Smartroom là hệ thống giám sát và điều khiển một căn phòng. Bộ điều khiển trung
+Đây là hệ thống giám sát và điều khiển môi trường. Bộ điều khiển trung
 tâm là ESP32. Hệ thống:
 
   - Đo nhiệt độ, độ ẩm và ánh sáng trong phòng.
@@ -47,10 +47,10 @@ BẢNG TÓM TẮT CHÂN NỐI
   --------------------------------------------------------------------------
   Linh kiện                   Chân ESP32          Kiểu giao tiếp
   --------------------------------------------------------------------------
-  DHT11                       GPIO4               Số, một dây (DATA)
-  Cảm biến ánh sáng (AO)      GPIO34              Tương tự (ADC 12 bit)
+  Cảm biến SHT31              GPIO21, GPIO22      I2C (SDA, SCL)
+  Cảm biến ánh sáng (DO)      GPIO4               Số, sáng hoặc tối
   Đồng hồ thời gian DS3231    GPIO21, GPIO22      I2C (SDA, SCL)
-  Màn hình LCD 16x2 I2C       GPIO21, GPIO22      I2C (dùng chung đường dây)
+  Màn hình LCD I2C           GPIO21, GPIO22      I2C (dùng chung đường dây)
   Module MOSFET (quạt)        GPIO23              PWM 1 kHz, 8 bit
   LED chính (đèn)             GPIO19              Số, bật/tắt
   LED trạng thái              GPIO18              Số, nháy theo mã
@@ -63,29 +63,28 @@ BẢNG TÓM TẮT CHÂN NỐI
   để lưu chương trình và dữ liệu. Cổng USB (chip CH340) dùng để nạp chương trình
   và xem nhật ký.
 
-2.2. Cảm biến DHT11 - đo nhiệt độ và độ ẩm
+2.2. Cảm biến SHT31 - đo nhiệt độ và độ ẩm
   Tác dụng: cung cấp nhiệt độ (độ C) và độ ẩm không khí (%).
-  Cách làm việc: ESP32 đọc mỗi 2 giây qua một dây dữ liệu ở GPIO4.
-  Cấp nguồn 3,3 V. Sai số khoảng ±2 độ C và ±5 % độ ẩm.
+  Cách làm việc: giao tiếp I2C, địa chỉ 0x44 hoặc 0x45, ESP32 đọc mỗi 2 giây.
+  Cấp nguồn 3,3 V. Sai số điển hình khoảng ±0,3 độ C và ±2 % độ ẩm.
 
-2.3. Cảm biến ánh sáng (module quang trở, ngõ ra analog AO)
+2.3. Cảm biến ánh sáng (module 3 chân: DO, GND, VCC)
   Tác dụng: cho biết phòng đang tối hay sáng để quyết định bật đèn.
-  Cách làm việc: điện áp ở chân AO thay đổi theo ánh sáng; ESP32 đổi thành số từ
-  0 đến 4095 qua bộ ADC ở GPIO34. Với cảm biến đang dùng, càng tối thì số càng
-  nhỏ. Điện áp đưa vào GPIO34 không được vượt 3,3 V.
+  Cách làm việc: chân DO chỉ có hai mức, nối vào GPIO4. Ngưỡng sáng/tối chỉnh
+  bằng biến trở trên module. Cấp nguồn 3,3 V (không cấp 5 V vì DO sẽ ra 5 V).
 
 2.4. Module đồng hồ thời gian thực DS3231
   Tác dụng: giữ giờ khi mất mạng hoặc mất điện (cần lắp pin dự phòng phù hợp),
   nhờ đó lịch hẹn giờ đèn vẫn đúng.
   Cách làm việc: giao tiếp I2C, địa chỉ 0x68. Cấp nguồn 3,3 V.
 
-2.5. Màn hình LCD 16x2 có mạch chuyển I2C (PCF8574)
+2.5. Màn hình LCD I2C (LCD1602 + mạch PCF8574)
   Tác dụng: hiển thị tại chỗ nhiệt độ, độ ẩm, giờ, mức quạt, trạng thái đèn,
-  địa chỉ IP và hướng dẫn cài Wi-Fi.
-  Cách làm việc: I2C, dùng chung hai dây với DS3231. Địa chỉ được tự dò khi khởi
-  động (trên mạch này là 0x21). Cấp nguồn 5 V.
+  trời sáng/tối, địa chỉ IP và hướng dẫn cài Wi-Fi.
+  Cách làm việc: I2C, địa chỉ 0x21, dùng chung hai dây với SHT31 và DS3231.
+  Cấp nguồn 3,3 V.
 
-2.6. Module MOSFET (kiểu trigger/PWM)
+2.6. Module MOSFET PWM (XY-MOS, 2 MOSFET D4184)
   Tác dụng: đóng cắt dòng điện cấp cho quạt. Chân ESP32 chỉ cấp được dòng nhỏ,
   không nuôi trực tiếp được quạt.
   Cách làm việc: nhận xung PWM 1 kHz từ GPIO23; độ rộng xung quyết định công
@@ -94,18 +93,18 @@ BẢNG TÓM TẮT CHÂN NỐI
 2.7. Quạt DC 5 V
   Tác dụng: làm mát, giảm ẩm. Là cơ cấu chấp hành thứ nhất.
 
-2.8. Diode mắc song song với quạt
+2.8. Diode 1N5819 mắc song song với quạt
   Tác dụng: dập xung điện áp ngược do động cơ quạt sinh ra khi ngắt, bảo vệ
   module MOSFET và mạch.
 
-2.9. Tụ điện trên đường nguồn 5 V
+2.9. Tụ hóa 470 uF / 16 V trên đường nguồn 5 V
   Tác dụng: ổn định điện áp, giảm sụt áp và nhiễu khi quạt khởi động.
 
 2.10. LED chính (màu đỏ) và điện trở 200 ôm
   Tác dụng: đại diện cho đèn chiếu sáng của phòng, được điều khiển tự động hoặc
   bằng tay. Điện trở hạn dòng để bảo vệ LED và chân ESP32. GPIO19.
 
-2.11. LED trạng thái (màu xanh dương) và điện trở 200 ôm
+2.11. LED trạng thái (màu xanh) và điện trở 200 ôm
   Tác dụng: báo tình trạng hệ thống bằng mã nháy, không cần màn hình hay máy
   tính. GPIO18. Bảng mã nháy ở mục 3.8.
 
@@ -122,16 +121,14 @@ BẢNG TÓM TẮT CHÂN NỐI
 ================================================================================
 
 3.1. Đo nhiệt độ và độ ẩm
-  - Đọc DHT11 mỗi 2 giây.
+  - Đọc SHT31 mỗi 2 giây.
   - Đọc lỗi 3 lần liên tiếp thì báo lỗi cảm biến; quạt tự động tắt để an toàn.
   - Cảm biến đọc lại được thì tự trở về bình thường.
 
 3.2. Đo ánh sáng và xác định phòng tối/sáng
-  - Đọc mỗi 0,5 giây, lấy trung bình 8 lần đo rồi làm mượt.
-  - Mức sáng <= 120: coi là TỐI. Mức sáng >= 200: coi là SÁNG. Ở giữa: giữ
-    nguyên trạng thái cũ.
+  - Đọc ngõ ra DO của cảm biến mỗi 0,5 giây.
   - Phải tối hoặc sáng liên tục 3 giây mới đổi trạng thái (chống nhấp nháy).
-  - Hai ngưỡng chỉnh được trên web, có nút lấy mức hiện tại làm ngưỡng.
+  - Ngưỡng sáng/tối chỉnh bằng biến trở trên module, không chỉnh trên web.
 
 3.3. Điều khiển quạt tự động
   - Bật khi nhiệt độ >= 30 độ C HOẶC độ ẩm >= 80 %.
@@ -159,11 +156,11 @@ BẢNG TÓM TẮT CHÂN NỐI
   - Khi không có mạng: lấy giờ từ DS3231.
 
 3.7. Hiển thị trên LCD
-  - Bình thường: dòng 1 là nhiệt độ, độ ẩm, giờ; dòng 2 là mức quạt và đèn.
+  - Bình thường: giờ, nhiệt độ và độ ẩm (chữ to), mức quạt, đèn, trời sáng/tối.
   - Vừa vào mạng: hiện "WiFi OK" và địa chỉ IP trong 10 giây.
   - Đang phát Wi-Fi cài đặt: xen kẽ tên mạng "Smartroom-Setup" và địa chỉ
     192.168.4.1 với màn hình số liệu, mỗi 4 giây.
-  - Cảm biến lỗi: hiện "DHT loi".
+  - Cảm biến lỗi: hiện "SHT31 loi".
 
 3.8. LED trạng thái (chỉ hiện tình trạng có mức ưu tiên cao nhất)
   --------------------------------------------------------------------------
@@ -171,7 +168,7 @@ BẢNG TÓM TẮT CHÂN NỐI
   --------------------------------------------------------------------------
   (nguồn)   Đang khởi động                         Sáng đứng 1 giây
   1         Đang cập nhật chương trình qua Wi-Fi   Nháy đều 1 lần/giây
-  2         Lỗi cảm biến DHT11                     3 nháy, nghỉ 2 giây
+  2         Lỗi cảm biến SHT31                     3 nháy, nghỉ 2 giây
   3         Không có DS3231 hoặc chưa có giờ       4 nháy, nghỉ 2 giây
   4         Nhiệt độ hoặc độ ẩm vượt ngưỡng        Sáng đứng
   5         Đang kết nối Wi-Fi                     Nháy nhanh 5 lần/giây
@@ -196,7 +193,7 @@ BẢNG TÓM TẮT CHÂN NỐI
     nối vào thì tự tắt sau 5 phút.
 
 3.11. Lịch sử và biểu đồ
-  - Cứ 5 phút ghi một mẫu gồm nhiệt độ, độ ẩm, ánh sáng.
+  - Cứ 5 phút ghi một mẫu gồm nhiệt độ, độ ẩm, sáng/tối.
   - Giữ 24 giờ gần nhất (288 mẫu) trong RAM để vẽ biểu đồ.
   - Lưu vào bộ nhớ flash, mỗi ngày một file, giữ 30 ngày; mất điện không mất.
   - Không ghi khi đang chạy chế độ thử, cảm biến lỗi hoặc chưa có giờ.
@@ -210,7 +207,7 @@ BẢNG TÓM TẮT CHÂN NỐI
   - Không đổi được Wi-Fi và không dùng được chế độ thử từ xa.
 
 3.13. Lưu cấu hình
-  - Lưu trong flash (NVS): ngưỡng quạt, ngưỡng ánh sáng, lịch hẹn giờ, các mạng
+  - Lưu trong flash (NVS): ngưỡng quạt, lịch hẹn giờ, các mạng
     Wi-Fi đã nhớ. Khởi động lại vẫn còn.
 
 3.14. Cập nhật chương trình qua Wi-Fi (OTA)
@@ -227,10 +224,10 @@ BẢNG TÓM TẮT CHÂN NỐI
   --------------------------------------------------------------------------------
   Từ                 Đến                  Qua đâu              Nội dung
   --------------------------------------------------------------------------------
-  DHT11              ESP32                Dây DATA, GPIO4      Nhiệt độ, độ ẩm
-  Cảm biến ánh sáng  ESP32                Điện áp analog       Mức sáng 0..4095
+  SHT31              ESP32                I2C                  Nhiệt độ, độ ẩm
+  Cảm biến ánh sáng  ESP32                Số (DO), GPIO4       Sáng hoặc tối
   DS3231             ESP32 (hai chiều)    I2C                  Đọc/ghi giờ
-  ESP32              LCD                  I2C                  Chữ hiển thị
+  ESP32              LCD                 I2C                  Chữ hiển thị
   ESP32              MOSFET -> quạt       PWM, GPIO23          Công suất quạt
   ESP32              LED chính            GPIO19               Bật/tắt
   ESP32              LED trạng thái       GPIO18               Mã nháy
@@ -251,14 +248,13 @@ Giải thích một số thuật ngữ:
   - I2C   : kiểu truyền dùng 2 dây, nhiều thiết bị dùng chung, phân biệt bằng
             địa chỉ.
   - PWM   : bật tắt rất nhanh, tỉ lệ thời gian bật quyết định công suất.
-  - ADC   : bộ đổi điện áp thành số.
   - REST  : cách gửi yêu cầu qua HTTP, dữ liệu dạng JSON.
   - SSE   : máy chủ giữ kết nối mở và đẩy dữ liệu xuống ngay khi có thay đổi.
   - HTTPS : HTTP có mã hóa.
 
 Cách chương trình trên ESP32 chạy:
   - Khi khởi động: tắt ngõ ra, đọc cấu hình đã lưu, khởi tạo cảm biến, lịch sử,
-    I2C (RTC, LCD), múi giờ, Wi-Fi và máy chủ web.
+    I2C (SHT31, RTC, LCD), múi giờ, Wi-Fi và máy chủ web.
   - Vòng lặp chính chạy liên tục, không dùng lệnh chờ dài: xử lý Wi-Fi và web,
     đọc cảm biến, đọc ánh sáng, ghi lịch sử, cập nhật quạt/đèn, xử lý lệnh từ
     xa, cập nhật LED và LCD.
@@ -271,7 +267,7 @@ Cách chương trình trên ESP32 chạy:
 ================================================================================
 
 5.1. Quạt tự động
-  DHT11 -> ESP32 đọc số liệu -> so với ngưỡng (có vùng trễ) -> xuất PWM ->
+  SHT31 -> ESP32 đọc số liệu -> so với ngưỡng (có vùng trễ) -> xuất PWM ->
   MOSFET -> quạt chạy hoặc tắt -> cập nhật LCD, LED trạng thái và web.
 
 5.2. Đèn tự động
@@ -322,8 +318,8 @@ Cách chương trình trên ESP32 chạy:
   - Điều khiển đèn: Auto / Bật / Tắt, kèm lý do đèn đang bật hay tắt.
   - Biểu đồ: 10 phút gần nhất hoặc 24 giờ; nút "Xuất CSV".
   - Thông tin thiết bị: mạng Wi-Fi, cường độ sóng, địa chỉ IP, phiên bản, thời
-    gian chạy, giờ, tình trạng DHT11 và RTC, trạng thái LED.
-  - Cài đặt: lịch hẹn giờ đèn, ngưỡng quạt, ngưỡng ánh sáng.
+    gian chạy, giờ, tình trạng SHT31 và RTC, trạng thái LED.
+  - Cài đặt: lịch hẹn giờ đèn, ngưỡng quạt.
   - Chỉ trong mạng nhà: đổi Wi-Fi, chế độ thử.
   - Dùng được trên điện thoại và máy tính.
 
@@ -352,8 +348,8 @@ Cách chương trình trên ESP32 chạy:
 
   Ngôn ngữ C++ (nền Arduino), biên dịch và nạp bằng PlatformIO.
 
-  Thư viện chính: DHT sensor library, Adafruit Unified Sensor, RTClib,
-  LiquidCrystal_I2C, ArduinoJson; cùng các thư viện có sẵn của ESP32 (WiFi,
+  Thư viện chính: Adafruit SHT31, LiquidCrystal_I2C,
+  RTClib, ArduinoJson; cùng các thư viện có sẵn của ESP32 (WiFi,
   WebServer, DNSServer, ArduinoOTA, Preferences, LittleFS, HTTPClient,
   WiFiClientSecure).
 
@@ -374,12 +370,12 @@ Cách chương trình trên ESP32 chạy:
 9. GIỚI HẠN HIỆN TẠI
 ================================================================================
 
-  - DHT11 có sai số tương đối lớn (±2 độ C, ±5 % độ ẩm).
+  - Cảm biến ánh sáng chỉ cho biết sáng hoặc tối, không đo được mức sáng.
   - Chỉ kết nối được Wi-Fi 2,4 GHz; không dùng được mạng phải đăng nhập qua trang
     web.
   - Web trong mạng nội bộ dùng HTTP không mã hóa.
   - Mật khẩu lưu trong chip không được mã hóa.
   - Điều khiển từ xa cần Internet và phụ thuộc hạn mức miễn phí của Firebase.
-  - Chương trình đã dùng khoảng 92 % phân vùng bộ nhớ dành cho ứng dụng.
+  - Chương trình đã dùng khoảng 68 % phân vùng bộ nhớ dành cho ứng dụng.
   - Chưa có: cảnh báo đẩy về điện thoại, cảm biến phát hiện người, còi.
 ================================================================================

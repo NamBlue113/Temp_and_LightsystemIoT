@@ -38,3 +38,9 @@ firebase-debug.log
 # ---- Báo cáo (chỉ giữ trên máy) ----
 *.docx
 ~$*
+
+# ---- KiCad (lịch sử tự động, cấu hình riêng của máy) ----
+.history/
+*.kicad_prl
+*-backups/
+fp-info-cache

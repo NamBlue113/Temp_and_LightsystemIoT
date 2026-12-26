@@ -1,4 +1,4 @@
-# Smartroom ESP32
+# Hệ thống giám sát và điều khiển môi trường dùng ESP32
 
 Firmware C++ (Arduino framework, PlatformIO) cho ESP32: đo nhiệt độ/độ ẩm/ánh sáng, quạt PWM tự động, đèn theo lịch và ánh sáng, Auto/Manual, LED trạng thái, OTA. ESP32 tự phục vụ trang web và REST API trong mạng nhà, đổi Wi-Fi được từ điện thoại, lưu lịch sử vào flash (xuất CSV) và điều khiển từ xa qua Firebase.
 
@@ -6,13 +6,14 @@ Firmware C++ (Arduino framework, PlatformIO) cho ESP32: đo nhiệt độ/độ 
 
 | Chức năng | GPIO |
 |---|---|
-| I2C SDA / SCL (DS3231, LCD) | 21 / 22 |
-| DHT11 (DATA) | 4 |
-| LED trạng thái (xanh dương) | 18 |
+| I2C SDA / SCL (SHT31, DS3231, LCD) | 21 / 22 |
+| Cảm biến ánh sáng (DO) | 4 |
+| LED trạng thái (xanh) | 18 |
 | LED chính | 19 |
 | PWM quạt → module MOSFET | 23 |
-| Cảm biến ánh sáng (AO) | 34 |
 | Nút BOOT có sẵn trên board (mở cài đặt Wi-Fi) | 0 |
+
+Board: ESP32 DevKit V1 30 chân. Sơ đồ nối chân ngoài thực tế: `tai-lieu/so_do_noi_chan_do_an_esp32.txt`. Ngưỡng sáng/tối chỉnh bằng biến trở trên module cảm biến; nếu sáng/tối bị ngược thì đổi `LIGHT_DARK_WHEN_HIGH`.
 
 Đổi chân hoặc ngưỡng mặc định: sửa `include/config.h`.
 
@@ -69,7 +70,7 @@ Cứ 5 phút ESP32 ghi một mẫu (nhiệt độ, độ ẩm, ánh sáng) vào 
 | Nhánh dữ liệu | Nội dung | Ai ghi |
 |---|---|---|
 | `/devices/esp32_01/state` | Trạng thái, 10 giây một lần và ngay sau mỗi lệnh; `at` là giờ máy chủ | ESP32 |
-| `/devices/esp32_01/cmd/<mã>` | `{"op":"..","body":"<JSON>","at":..}`; `op`: `fan`, `led`, `config`, `light`, `schedule_get`, `schedule_set`, `history` | Trang web |
+| `/devices/esp32_01/cmd/<mã>` | `{"op":"..","body":"<JSON>","at":..}`; `op`: `fan`, `led`, `config`, `schedule_get`, `schedule_set`, `history` | Trang web |
 | `/devices/esp32_01/reply/<mã>` | Chuỗi JSON `{"id":"..","ok":true,...}` | ESP32 |
 
 - ESP32 đăng nhập bằng REST API, nhận lệnh tức thời qua luồng Server-Sent Events, chạy trong tác vụ riêng. Kết nối TLS được xác minh bằng chứng chỉ gốc GTS (`include/google_ca.h`).
@@ -90,7 +91,7 @@ Sửa giao diện trong `include/web_page.h` xong, chạy `python tools/build_re
 | Độ ẩm bật / tắt | 80 % / 75 % |
 | Mức quạt khi bật | 100 % (không chia mức) |
 
-Quạt Auto chỉ có hai trạng thái: chạy 100 % hoặc tắt. Code vẫn giữ logic chia 3 mức theo độ vượt ngưỡng; muốn dùng lại thì đổi `levelLow/levelMid/levelHigh` trong `include/logic.h` (ví dụ 40/70/100). Tần số PWM là 1 kHz vì ở 20 kHz quạt không quay nổi ở mức thấp với module MOSFET thực tế. Hysteresis: đã bật thì chỉ tắt khi xuống tới ngưỡng tắt. PWM tối thiểu 30 % (quạt thường không quay dưới mức này) và có xung 100 % ngắn (400 ms) lúc khởi động quạt. Nếu DHT11 lỗi liên tiếp 3 lần, quạt ở chế độ Auto **tắt** (LED trạng thái báo lỗi).
+Quạt Auto chỉ có hai trạng thái: chạy 100 % hoặc tắt. Code vẫn giữ logic chia 3 mức theo độ vượt ngưỡng; muốn dùng lại thì đổi `levelLow/levelMid/levelHigh` trong `include/logic.h` (ví dụ 40/70/100). Tần số PWM là 1 kHz vì ở 20 kHz quạt không quay nổi ở mức thấp với module MOSFET thực tế. Hysteresis: đã bật thì chỉ tắt khi xuống tới ngưỡng tắt. PWM tối thiểu 30 % (quạt thường không quay dưới mức này) và có xung 100 % ngắn (400 ms) lúc khởi động quạt. Nếu SHT31 lỗi liên tiếp 3 lần, quạt ở chế độ Auto **tắt** (LED trạng thái báo lỗi).
 
 **Đèn:** chế độ Auto chỉ bật khi đang trong khung giờ **và** phòng tối. Tối đa 6 khung giờ, mặc định có 1 khung 18:00–22:00. Khung vắt qua nửa đêm được hỗ trợ (22:00 → 06:00). Chưa có giờ hợp lệ (RTC chưa có giờ và chưa có NTP) thì đèn Auto không tự bật.
 
@@ -104,14 +105,14 @@ Quạt Auto chỉ có hai trạng thái: chạy 100 % hoặc tắt. Code vẫn g
 |---|---|---|
 | (cấp nguồn) | Khởi động | Sáng đứng 1 giây |
 | 1 | OTA đang cập nhật | Nháy đều 1 Hz – không rút nguồn |
-| 2 | Lỗi DHT11 | 3 nháy, nghỉ 2 giây |
+| 2 | Lỗi SHT31 | 3 nháy, nghỉ 2 giây |
 | 3 | Không có RTC / chưa có giờ | 4 nháy, nghỉ 2 giây |
 | 4 | Đang vượt ngưỡng | Sáng đứng |
 | 5 | Đang kết nối Wi-Fi | Nháy nhanh 5 Hz |
 | 6 | Đã bật điều khiển từ xa nhưng mất kết nối Firebase | 2 nháy, nghỉ 2 giây |
 | 7 | Bình thường | 1 nháy ngắn mỗi 3 giây |
 
-Cấu hình được lưu vào flash (NVS): ngưỡng quạt, ngưỡng ánh sáng, lịch hẹn giờ và các mạng Wi-Fi đã nhớ.
+Cấu hình được lưu vào flash (NVS): ngưỡng quạt, lịch hẹn giờ và các mạng Wi-Fi đã nhớ.
 
 ## 4. Lệnh Serial (115200 baud, gõ `help`)
 
@@ -127,7 +128,7 @@ hist | hist clear               xem dung lượng / xóa lịch sử trong flash
 reboot
 ```
 
-`sim` giả lập giá trị cảm biến (không lưu) nên thử được 3 mức PWM mà không cần làm nóng DHT11, rất tiện khi demo.
+`sim` giả lập giá trị cảm biến (không lưu) nên thử được 3 mức PWM mà không cần làm nóng SHT31, rất tiện khi demo.
 
 ## 5. REST API (chỉ dùng trong mạng LAN)
 
@@ -141,9 +142,8 @@ Mọi lệnh `/api/*` dưới đây cần header `X-Auth: <WEB_PASSWORD>`; sai 5
 | POST | `/api/config` | `{"temp_on":30,"temp_off":28,"hum_on":80,"hum_off":75}` (gửi một phần cũng được) |
 | GET / POST | `/api/schedule` | `{"slots":[{"enabled":true,"start":"18:00","end":"22:00"}]}` (thay toàn bộ lịch) |
 | POST | `/api/sim` | `{"temp":33,"hum":60}` hoặc `{"off":true}` |
-| GET | `/api/history` | Lịch sử 24 giờ: các mảng `ts`, `t`, `h`, `l` |
+| GET | `/api/history` | Lịch sử 24 giờ: các mảng `ts`, `t`, `h`, `l` (`l`: 1 sáng, 0 tối) |
 | GET | `/api/history.csv` | CSV toàn bộ dữ liệu đang lưu (`?days=N` để lấy N ngày gần nhất) |
-| POST | `/api/light` | `{"dark":120,"bright":200}` |
 | POST | `/api/wifi/portal` | Phát Wi-Fi cài đặt |
 
 Các lệnh `/api/wifi/info`, `scan`, `connect`, `save`, `forget` chỉ nhận từ thiết bị đang nối vào Wi-Fi cài đặt (không dùng mật khẩu web).
@@ -154,7 +154,7 @@ Ví dụ: `curl -X POST http://smartroom.local/api/fan -H 'X-Auth: MAT_KHAU_WEB'
 
 1. **LED trạng thái:** cấp nguồn → sáng đứng 1 giây rồi nháy theo trạng thái.
 2. **LED chính:** `led on` / `led off` / `led auto`.
-3. **DHT11:** `status` thấy nhiệt độ/độ ẩm hợp lý; rút dây DATA ~6 giây → LED trạng thái 3 nháy + log "LỖI DHT11".
+3. **SHT31 và cảm biến ánh sáng:** `status` thấy nhiệt độ/độ ẩm hợp lý, che cảm biến ánh sáng thấy chuyển sang "tối" sau 3 giây; rút dây SDA của SHT31 ~6 giây → LED trạng thái 3 nháy + log "LỖI: không đọc được SHT31".
 4. **RTC:** log `[rtc]` và `[ntp]`; rút nguồn vài phút rồi cắm lại, giờ phải còn (chỉ đúng khi đã lắp pin phù hợp).
 5. **Quạt:** `fan 30`, `fan 70`, `fan 100`, `fan off`; ghi lại mức PWM thấp nhất mà quạt quay.
 6. **Quạt tự động:** `sim 31 50` (bật 100 %), `sim 25 85` (bật 100 %), `sim 25 50` (tắt), rồi `sim off`.
@@ -177,8 +177,8 @@ g++ -std=c++11 -Wall -Wextra -o tools/test_logic tools/test_logic.cpp && ./tools
 - Mỗi lần đổi mạng, ESP32 có thể đổi kênh nên điện thoại đang nối vào Wi-Fi cài đặt có thể rớt một lúc.
 - Lịch sử trong flash bị xóa nếu nạp lại toàn bộ flash (`pio run -t erase`).
 - Điều khiển từ xa cần Internet; gói miễn phí của Firebase có giới hạn dung lượng tải và số kết nối.
-- Chương trình chiếm khoảng 92 % phân vùng ứng dụng, không còn nhiều chỗ cho tính năng lớn.
-- DHT11 sai số ±2 °C và ±5 % RH, độ phân giải 1 đơn vị.
+- Chương trình chiếm khoảng 68 % phân vùng ứng dụng.
+- Cảm biến ánh sáng chỉ cho biết sáng hoặc tối (ngõ ra số), không đo được mức sáng.
 - Chưa có: cảnh báo đẩy về điện thoại, cảm biến phát hiện người, còi.
 
 ## 9. Cấu trúc

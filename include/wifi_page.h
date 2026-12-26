@@ -30,7 +30,7 @@ label.chk{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:13px
 #res.ok{border-color:var(--ac)}#res.bad{border-color:var(--bad)}
 a{color:var(--ac)}
 </style></head><body>
-<h1>Smartroom · Cài đặt Wi-Fi</h1>
+<h1>ESP32 Monitor · Cài đặt Wi-Fi</h1>
 <div class="mut" id="now">Đang đọc trạng thái...</div>
 
 <h2>Mạng xung quanh <button class="sm" onclick="scan(true)">Quét lại</button></h2>
