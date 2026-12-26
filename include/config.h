@@ -76,7 +76,7 @@ constexpr uint32_t WIFI_RETRY_MS    = 20000;         // thử kết nối lại 
 //  Cấu hình Wi-Fi qua điện thoại: ESP32 tự phát Wi-Fi riêng để chọn mạng
 //  (mật khẩu của Wi-Fi riêng: SETUP_AP_PASSWORD trong secrets.h)
 // ---------------------------------------------------------------------
-#define SETUP_AP_SSID "Smartroom-Setup"
+#define SETUP_AP_SSID "ESP32-Setup"
 constexpr uint8_t  PIN_BOOT_BUTTON       = 0;       // nút BOOT có sẵn trên board
 constexpr uint32_t BOOT_HOLD_MS          = 3000;    // giữ nút BOOT chừng này (khi mạch đã chạy) để mở cài đặt
 constexpr int      WIFI_MAX_SAVED        = 3;       // số mạng được nhớ

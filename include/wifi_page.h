@@ -65,7 +65,7 @@ async function info(){
     if(s.state==='ok'){waiting=false;$('go').disabled=false;result('Đã kết nối "'+s.target+'". Địa chỉ mới: http://'+s.ip+'/ — hãy nối điện thoại vào cùng mạng đó rồi mở địa chỉ này. Wi-Fi riêng sẽ tắt sau khoảng 30 giây.','ok');}
     else if(s.state==='fail'){waiting=false;$('go').disabled=false;result('Không kết nối được "'+s.target+'". Kiểm tra mật khẩu và băng tần 2,4 GHz rồi thử lại.','bad');}
   }catch(e){
-    if(waiting&&++lost>=5)result('Mất liên lạc với thiết bị. Xem địa chỉ IP trên màn LCD; nếu thấy lại Wi-Fi Smartroom-Setup thì nối vào và thử lại.');
+    if(waiting&&++lost>=5)result('Mất liên lạc với thiết bị. Xem địa chỉ IP trên màn LCD; nếu thấy lại Wi-Fi ESP32-Setup thì nối vào và thử lại.');
   }
 }
 function showSaved(list){
@@ -87,7 +87,7 @@ async function keep(){
   try{
     const r=await get('/api/wifi/save',post({ssid:ssid,password:$('pw').value}));
     if(!r.ok){result('Lỗi: '+r.error,'bad');return;}
-    result('Đã lưu "'+ssid+'" (chưa kiểm tra mật khẩu). Hãy ngắt điện thoại khỏi Smartroom-Setup rồi bật mạng đó; thiết bị sẽ tự kết nối trong khoảng 1 phút.','ok');
+    result('Đã lưu "'+ssid+'" (chưa kiểm tra mật khẩu). Hãy ngắt điện thoại khỏi ESP32-Setup rồi bật mạng đó; thiết bị sẽ tự kết nối trong khoảng 1 phút.','ok');
     info();
   }catch(e){result('Không gửi được yêu cầu, thử lại.','bad');}
 }

@@ -33,9 +33,9 @@ Khi ESP32 vào Wi-Fi, Serial in ra địa chỉ `http://<IP>/` (hoặc `http://s
 
 ### Đổi mạng Wi-Fi từ điện thoại (không cần nạp lại code)
 
-Khi không vào được mạng đã nhớ, ESP32 tự phát Wi-Fi `Smartroom-Setup` (mật khẩu `SETUP_AP_PASSWORD`).
+Khi không vào được mạng đã nhớ, ESP32 tự phát Wi-Fi `ESP32-Setup` (mật khẩu `SETUP_AP_PASSWORD`).
 
-1. Nối điện thoại vào `Smartroom-Setup`; trang cài đặt tự bật, hoặc mở `http://192.168.4.1/`.
+1. Nối điện thoại vào `ESP32-Setup`; trang cài đặt tự bật, hoặc mở `http://192.168.4.1/`.
 2. Chọn mạng, nhập mật khẩu, bấm **Kết nối**. Đúng thì mạng được lưu và LCD hiện địa chỉ IP mới; sai thì các mạng cũ vẫn giữ nguyên.
 3. Nối điện thoại vào cùng mạng đó rồi mở dashboard theo IP trên LCD.
 

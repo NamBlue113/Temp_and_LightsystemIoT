@@ -158,7 +158,7 @@ BẢNG TÓM TẮT CHÂN NỐI
 3.7. Hiển thị trên LCD
   - Bình thường: giờ, nhiệt độ và độ ẩm (chữ to), mức quạt, đèn, trời sáng/tối.
   - Vừa vào mạng: hiện "WiFi OK" và địa chỉ IP trong 10 giây.
-  - Đang phát Wi-Fi cài đặt: xen kẽ tên mạng "Smartroom-Setup" và địa chỉ
+  - Đang phát Wi-Fi cài đặt: xen kẽ tên mạng "ESP32-Setup" và địa chỉ
     192.168.4.1 với màn hình số liệu, mỗi 4 giây.
   - Cảm biến lỗi: hiện "SHT31 loi".
 
@@ -183,7 +183,7 @@ BẢNG TÓM TẮT CHÂN NỐI
   - Có chế độ thử: nhập nhiệt độ, độ ẩm giả để trình diễn quạt tự động.
 
 3.10. Cài đặt Wi-Fi bằng điện thoại (không cần nạp lại chương trình)
-  - ESP32 tự phát Wi-Fi "Smartroom-Setup" khi: khởi động mà không vào được mạng
+  - ESP32 tự phát Wi-Fi "ESP32-Setup" khi: khởi động mà không vào được mạng
     đã nhớ; mất mạng quá 2 phút; bấm "Đổi Wi-Fi" trên web; giữ nút BOOT 3 giây.
   - Điện thoại nối vào mạng đó, trang cài đặt tự bật hoặc mở 192.168.4.1.
   - Chọn mạng, nhập mật khẩu, bấm "Kết nối". Sai mật khẩu thì mạng cũ vẫn giữ.
@@ -299,7 +299,7 @@ Cách chương trình trên ESP32 chạy:
     - Mất kết nối thì ESP32 tự kết nối lại.
 
 5.5. Đổi mạng Wi-Fi
-  Không vào được mạng -> ESP32 phát "Smartroom-Setup" -> điện thoại nối vào ->
+  Không vào được mạng -> ESP32 phát "ESP32-Setup" -> điện thoại nối vào ->
   chọn mạng, nhập mật khẩu -> ESP32 thử kết nối -> đúng thì lưu, hiện IP trên
   LCD rồi tắt Wi-Fi cài đặt.
 

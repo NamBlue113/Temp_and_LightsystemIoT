@@ -397,6 +397,7 @@ void begin() {
   WiFi.persistent(false);
   WiFi.setHostname(DEVICE_HOSTNAME);
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);            // tắt tiết kiệm điện Wi-Fi: web phản hồi nhanh, đỡ rớt gói
   WiFi.setAutoReconnect(false);    // tự quản lý việc kết nối lại để Wi-Fi riêng không bị ngắt quãng
   WiFi.onEvent([](arduino_event_id_t e, arduino_event_info_t) {
     if (e == ARDUINO_EVENT_WIFI_AP_STACONNECTED)    Serial.printf("[wifi] %lu ms: có thiết bị nối vào Wi-Fi cài đặt\n", (unsigned long)millis());

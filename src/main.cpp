@@ -1068,7 +1068,7 @@ static void handleServices() {
     setupOta();
     g_otaStarted = true;
   }
-  Serial.printf("[wifi] đã kết nối \"%s\", IP = %s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
+  Serial.printf("[wifi] đã kết nối \"%s\", IP = %s, sóng %d dBm\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), (int)WiFi.RSSI());
   Serial.printf("[web] http://%s.local/  hoặc  http://%s/\n", DEVICE_HOSTNAME, WiFi.localIP().toString().c_str());
 }
 
