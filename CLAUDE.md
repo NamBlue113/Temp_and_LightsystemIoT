@@ -36,7 +36,7 @@ Giữ gốc project gọn: `src/`, `include/` (chỉ header), `tools/`, `docs/` 
 ## Firebase (project `esp32-smart-b78c4`, vùng asia-southeast1)
 - Đường dẫn: `/devices/esp32_01/state` (thiết bị ghi mỗi 10 s), `/cmd/<key>` (web ghi), `/reply/<key>` (thiết bị ghi)
 - Ba tài khoản: `user1`, `user2` (web), `esp32` (thiết bị, email trong `secrets.h`). Rules phân theo UID.
-- Lệnh quá 30 s bị từ chối; web coi thiết bị offline sau 35 s, lệnh timeout 10 s.
+- Lệnh quá 30 s bị từ chối; web coi thiết bị offline sau 35 s, lệnh timeout 20 s.
 - Task `cloud` phải chạy trên `ARDUINO_RUNNING_CORE` (không phải core 0) — nếu không IDLE0 watchdog reset khi TLS + ghi flash.
 - Cần `restClient.setCACert(GOOGLE_CA_PEM)` trong `task()`.
 - Đăng nhập bằng tài khoản thiết bị trên web sẽ báo "Thiết bị không phản hồi" (chưa chặn).

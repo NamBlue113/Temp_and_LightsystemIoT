@@ -115,6 +115,8 @@ constexpr int      CLOUD_LINE_MAX       = 4096;      // một dòng của luồn
 constexpr int      CLOUD_CMD_MAX_AGE_S  = 30;        // lệnh cũ hơn mức này bị bỏ qua
 constexpr uint32_t CLOUD_SILENCE_MS     = 75000;     // im lặng quá lâu thì mở lại luồng
 constexpr uint32_t CLOUD_RETRY_MS       = 5000;      // thử lại sau lỗi mạng
+constexpr uint32_t CLOUD_REQUEST_TIMEOUT_MS = 4000;  // một lần ghi/xóa bị nghẽn quá lâu thì bỏ, nối lại
+constexpr uint32_t CLOUD_WRITE_PAUSE_MS = 250;       // nghỉ ngắn sau khi ghi lỗi (vẫn phải đọc lệnh)
 constexpr uint32_t CLOUD_AUTH_RETRY_MS  = 60000;     // thử lại sau khi bị từ chối
 constexpr uint32_t CLOUD_TASK_STACK     = 14336;
 

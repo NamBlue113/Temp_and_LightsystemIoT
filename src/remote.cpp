@@ -187,8 +187,8 @@ bool dbRequest(const char* method, const String& path, const String& body) {
   int code = -1;
   for (int attempt = 0; attempt < 2 && code <= 0; attempt++) {
     rest.setReuse(true);
-    rest.setConnectTimeout(10000);
-    rest.setTimeout(10000);
+    rest.setConnectTimeout(CLOUD_REQUEST_TIMEOUT_MS);
+    rest.setTimeout(CLOUD_REQUEST_TIMEOUT_MS);
     if (!rest.begin(restClient, url)) break;
     if (body.length()) rest.addHeader("Content-Type", "application/json");
     code = rest.sendRequest(method, (uint8_t*)body.c_str(), body.length());
@@ -199,7 +199,7 @@ bool dbRequest(const char* method, const String& path, const String& body) {
   if (code == 200 || code == 204) return true;
   Serial.printf("[cloud] %s thất bại (%d)\n", method, code);
   if (code == 401 || code == 403) rejected();
-  else pause(1000);                                     // không thử lại dồn dập
+  else pause(CLOUD_WRITE_PAUSE_MS);                     // không thử lại dồn dập
   return false;
 }
 
@@ -471,6 +471,13 @@ void task(void*) {
 
     pumpStream();
 
+    // phản hồi gửi trước tiên vì trang web đang chờ; việc dọn lệnh làm sau
+    Reply* r = nullptr;
+    while (streamOpen && xQueueReceive(replyQueue, &r, 0) == pdTRUE) {
+      dbRequest("PUT", r->path, r->body);
+      delete r;
+    }
+
     if (purgeCommands && dbRequest("DELETE", DEVICE_PATH "/cmd", "")) {
       purgeCommands = false;
       toDeleteCount = 0;
@@ -478,12 +485,6 @@ void task(void*) {
     while (toDeleteCount && streamOpen) {
       if (!dbRequest("DELETE", String(DEVICE_PATH "/cmd/") + toDelete[toDeleteCount - 1], "")) break;
       toDeleteCount--;
-    }
-
-    Reply* r = nullptr;
-    while (streamOpen && xQueueReceive(replyQueue, &r, 0) == pdTRUE) {
-      dbRequest("PUT", r->path, r->body);
-      delete r;
     }
 
     String state;

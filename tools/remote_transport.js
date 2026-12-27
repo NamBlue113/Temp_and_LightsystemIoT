@@ -99,12 +99,12 @@ async function send(op,body){
       body:JSON.stringify({op:op,body:JSON.stringify(body||{}),at:{'.sv':'timestamp'}})});
     if(w.status===401||w.status===403)return {ok:false,error:'Tài khoản này không có quyền điều khiển'};
     if(!w.ok)return {ok:false,error:'Không gửi được lệnh (mã '+w.status+')'};
-    const end=Date.now()+10000;
+    const end=Date.now()+20000;
     while(Date.now()<end){
       await wait(400);
-      const r=await fetch(BASE+'/reply/'+id+q);
-      if(!r.ok)continue;
-      const text=await r.json();
+      /* một lần hỏi bị lỗi mạng thì hỏi lại, không bỏ cuộc ngay */
+      let text=null;
+      try{const r=await fetch(BASE+'/reply/'+id+q);if(r.ok)text=await r.json();}catch(e){continue;}
       if(text){
         fetch(BASE+'/reply/'+id+q+'&print=silent',{method:'DELETE'}).catch(()=>{});
         return JSON.parse(text);

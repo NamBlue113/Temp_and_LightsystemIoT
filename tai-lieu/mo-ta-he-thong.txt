@@ -295,7 +295,7 @@ Cách chương trình trên ESP32 chạy:
   An toàn khi mạng chập chờn:
     - Lệnh cũ hơn 30 giây bị bỏ qua, không chạy muộn.
     - Quá 35 giây không có trạng thái mới, trang web báo thiết bị ngoại tuyến.
-    - Quá 10 giây không có phản hồi, trang web báo lỗi và gỡ lệnh.
+    - Quá 20 giây không có phản hồi, trang web báo lỗi và gỡ lệnh.
     - Mất kết nối thì ESP32 tự kết nối lại.
 
 5.5. Đổi mạng Wi-Fi
